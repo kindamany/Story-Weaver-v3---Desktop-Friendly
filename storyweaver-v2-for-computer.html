@@ -1,0 +1,3577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="StoryWeaver" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>StoryWeaver — Hybrid Node-Graph & Markdown Story Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-app: #F6F4EF;
+      --bg-surface: #FDFBF7;
+      --bg-elevated: #FFFFFF;
+      --bg-muted: #ECE8DF;
+      --border-subtle: #DCD6C8;
+      --border-strong: #B8B09E;
+      --text-primary: #1F1D1A;
+      --text-secondary: #5C574E;
+      --text-muted: #8A8377;
+      --accent-primary: #2D5A4C;
+      --accent-soft: rgba(45, 90, 76, 0.14);
+      --grid-dot: #CFC8B8;
+      --edge-leads: #2D5A4C;
+      --edge-reveals: #0E7490;
+      --edge-blocks: #B91C1C;
+      --edge-parallel: #B45309;
+      --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.05);
+      --shadow-selected: 0 0 0 2px var(--accent-primary), 0 10px 24px rgba(0, 0, 0, 0.16);
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --app-height: 100dvh;
+      --app-width: 100vw;
+      --portrait-drawer-h: 56%;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      overflow: hidden;
+      height: var(--app-height);
+      width: var(--app-width);
+      max-width: 100vw;
+      user-select: none;
+      overscroll-behavior: none;
+    }
+
+    .font-serif-prose { font-family: 'Newsreader', Georgia, serif; }
+    .font-mono-code { font-family: 'JetBrains Mono', monospace; }
+
+    #appShell {
+      height: var(--app-height);
+      width: var(--app-width);
+      padding-top: var(--safe-top);
+      padding-left: var(--safe-left);
+      padding-right: var(--safe-right);
+      background-color: var(--bg-app);
+      position: relative;
+    }
+
+    /* Simulated 90-degree Landscape Mode for Portrait-Locked iOS WebView Wrappers */
+    #appShell.rotated-landscape {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: var(--app-height);
+      height: var(--app-width);
+      transform: rotate(90deg) translateY(-100%);
+      transform-origin: top left;
+      padding-top: max(4px, var(--safe-left));
+      padding-bottom: max(4px, var(--safe-right));
+      padding-left: max(6px, var(--safe-top));
+      padding-right: max(6px, var(--safe-bottom));
+      z-index: 30;
+    }
+
+    /* Infinite Canvas Dot Grid */
+    #canvas-viewport {
+      background-color: var(--bg-app);
+      background-image: radial-gradient(var(--grid-dot) 1.3px, transparent 1.3px);
+      background-size: 24px 24px;
+      cursor: grab;
+      touch-action: none;
+    }
+    #canvas-viewport.panning { cursor: grabbing; }
+
+    /* Node Cards */
+    .story-node {
+      position: absolute;
+      width: 248px;
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 11px;
+      box-shadow: var(--shadow-card);
+      transition: box-shadow 0.15s ease, opacity 0.2s ease, border-color 0.15s ease;
+      cursor: grab;
+      touch-action: none;
+      z-index: 10;
+    }
+    .story-node:hover { border-color: var(--border-strong); z-index: 15; }
+    .story-node.selected {
+      box-shadow: var(--shadow-selected);
+      border-color: var(--accent-primary);
+      z-index: 20;
+    }
+    .story-node.dimmed { opacity: 0.24; filter: grayscale(0.4); }
+    .story-node.connect-target-hover {
+      box-shadow: 0 0 0 2.5px var(--edge-reveals), var(--shadow-card);
+    }
+
+    /* Port Handles */
+    .port-handle {
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background-color: var(--bg-elevated);
+      border: 2.5px solid var(--accent-primary);
+      cursor: crosshair;
+      touch-action: none;
+      transition: transform 0.12s ease, background-color 0.12s ease;
+      z-index: 25;
+    }
+    .port-handle::after {
+      content: "";
+      position: absolute;
+      inset: -11px;
+      border-radius: 9999px;
+    }
+    .port-handle:hover {
+      transform: scale(1.25);
+      background-color: var(--accent-primary);
+    }
+
+    /* SVG Edges */
+    .edge-hit-area { fill: none; stroke: transparent; stroke-width: 18px; cursor: pointer; }
+    .edge-path { fill: none; stroke-width: 2.25px; transition: stroke-width 0.15s ease, opacity 0.2s ease; pointer-events: none; }
+    .edge-group:hover .edge-path { stroke-width: 3.5px; }
+    .edge-group.dimmed { opacity: 0.18; }
+    .edge-label-pill { cursor: pointer; transition: transform 0.12s ease; }
+
+    /* Custom Sliders */
+    input[type="range"].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 10px;
+      border-radius: 9999px;
+      outline: none;
+      cursor: pointer;
+      border: 1px solid var(--border-subtle);
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #FFFFFF;
+      border: 2.5px solid var(--accent-primary);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+      cursor: pointer;
+    }
+    input[type="range"].studio-slider::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #FFFFFF;
+      border: 2.5px solid var(--accent-primary);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+      cursor: pointer;
+    }
+    .hue-gradient {
+      background: linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
+    }
+
+    /* Scrollbars */
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 9999px; }
+
+    /* Editor & Preview Split Container + Word Wrap Fixes */
+    #editor-body-container {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    #markdown-textarea,
+    #markdown-preview-pane {
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      word-wrap: break-word;
+      word-break: break-word;
+    }
+
+    #editor-body-container.split-active #markdown-textarea:not(.hidden),
+    #editor-body-container.split-active #markdown-preview-pane:not(.hidden) {
+      flex: 1 1 50%;
+      width: 50%;
+      max-width: 50%;
+    }
+
+    #editor-body-container:not(.split-active) #markdown-textarea:not(.hidden),
+    #editor-body-container:not(.split-active) #markdown-preview-pane:not(.hidden) {
+      flex: 1 1 100%;
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+    }
+
+    /* Markdown Preview Prose Styling */
+    .md-preview {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 1.125rem;
+      line-height: 1.75;
+      color: var(--text-primary);
+      overflow-x: hidden;
+      overflow-wrap: anywhere;
+      word-wrap: break-word;
+      word-break: break-word;
+      hyphens: auto;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .md-preview h1 {
+      font-family: 'Inter', sans-serif;
+      font-size: 1.6rem;
+      font-weight: 700;
+      margin: 0.5rem 0 1rem;
+      letter-spacing: -0.02em;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 0.4rem;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .md-preview h2 {
+      font-family: 'Inter', sans-serif;
+      font-size: 1.28rem;
+      font-weight: 600;
+      margin: 1.2rem 0 0.6rem;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .md-preview h3 {
+      font-family: 'Inter', sans-serif;
+      font-size: 1.08rem;
+      font-weight: 600;
+      margin: 1rem 0 0.5rem;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .md-preview p {
+      margin: 0 0 1rem;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      word-wrap: break-word;
+      word-break: break-word;
+    }
+    .md-preview blockquote {
+      border-left: 3px solid var(--accent-primary);
+      padding-left: 1rem;
+      margin: 1rem 0;
+      color: var(--text-secondary);
+      font-style: italic;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .md-preview ul {
+      margin: 0.5rem 0 1rem 1.4rem;
+      list-style-type: disc;
+      max-width: 100%;
+    }
+    .md-preview li {
+      margin-bottom: 0.35rem;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .md-preview hr { border: none; text-align: center; margin: 1.75rem 0; }
+    .md-preview hr::after { content: "* * *"; letter-spacing: 0.6em; color: var(--text-muted); font-size: 0.95rem; }
+    .md-preview code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      background-color: var(--bg-muted);
+      padding: 0.15rem 0.35rem;
+      border-radius: 4px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .wiki-link-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-family: 'Inter', sans-serif;
+      font-size: 0.82rem;
+      font-weight: 500;
+      padding: 1px 7px;
+      border-radius: 5px;
+      background-color: var(--accent-soft);
+      color: var(--accent-primary);
+      border: 1px solid var(--border-subtle);
+      cursor: pointer;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .wiki-link-missing {
+      background-color: rgba(185, 28, 28, 0.14);
+      color: #EF4444;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    #markdown-textarea { user-select: text; -webkit-user-select: text; }
+
+    /* Desktop / Landscape Vertical Split Resizer */
+    #desktopResizer {
+      width: 8px;
+      cursor: col-resize;
+      background-color: var(--border-subtle);
+      transition: background-color 0.15s ease;
+      touch-action: none;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #desktopResizer:hover, #desktopResizer.resizing { background-color: var(--accent-primary); }
+
+    /* Portrait Horizontal Top-Edge Drawer Resizer */
+    #portraitResizer {
+      height: 26px;
+      cursor: row-resize;
+      touch-action: none;
+      background-color: var(--bg-muted);
+      border-bottom: 1px solid var(--border-subtle);
+      transition: background-color 0.15s ease;
+    }
+    #portraitResizer.resizing {
+      background-color: var(--accent-soft);
+    }
+
+    /* Portrait / Narrow Viewport Layout (< 768px when NOT simulated-rotated) */
+    @media (max-width: 767px) {
+      #appShell:not(.rotated-landscape) .story-node { width: 214px; }
+      #appShell:not(.rotated-landscape) #desktopResizer { display: none !important; }
+      #appShell:not(.rotated-landscape) #editor-drawer {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100% !important;
+        height: var(--portrait-drawer-h);
+        min-height: 140px;
+        max-height: 88%;
+        border-left: none !important;
+        border-top: 2px solid var(--accent-primary);
+        border-top-left-radius: 16px;
+        border-top-right-radius: 16px;
+        box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.22);
+        z-index: 35;
+      }
+      #appShell:not(.rotated-landscape) #editor-drawer.resizing-active {
+        transition: none !important;
+      }
+    }
+
+    /* Simulated 90° Landscape Mode Overrides on Narrow Screens */
+    #appShell.rotated-landscape #portraitResizer { display: none !important; }
+    #appShell.rotated-landscape #desktopResizer { display: flex !important; }
+    #appShell.rotated-landscape #btn-mobile-open-editor { display: none !important; }
+    #appShell.rotated-landscape #editor-drawer {
+      position: relative !important;
+      width: 48%;
+      height: 100% !important;
+      max-height: 100% !important;
+      border-top: none !important;
+      border-left: 1px solid var(--border-subtle) !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+    }
+    #appShell.rotated-landscape .story-node { width: 218px; }
+
+    @media (min-width: 768px) {
+      #portraitResizer { display: none !important; }
+      #editor-drawer { width: 46%; }
+    }
+
+    @media (min-width: 1440px) {
+      .story-node { width: 268px; }
+      #editor-drawer { max-width: none; }
+      .md-preview { font-size: 1.2rem; }
+    }
+  </style>
+</head>
+<body>
+  <div id="appShell" class="flex flex-col overflow-hidden">
+
+    <!-- TOP HEADER BAR -->
+    <header style="background-color: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);" class="min-h-[50px] px-2 sm:px-4 py-1 flex items-center justify-between gap-1.5 shrink-0 z-40">
+      <!-- Brand & Project Title -->
+      <div class="flex items-center gap-2 min-w-0">
+        <div style="background-color: var(--accent-primary);" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-white shrink-0 shadow-sm" title="StoryWeaver Studio">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="6" cy="6" r="3"></circle>
+            <circle cx="18" cy="18" r="3"></circle>
+            <circle cx="18" cy="6" r="3"></circle>
+            <path d="M8.5 7.5L15.5 16.5"></path>
+            <path d="M9 6h6"></path>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <input id="project-title-input" type="text" value="Untitled Manuscript" aria-label="Project Title"
+            style="color: var(--text-primary);"
+            class="bg-transparent font-semibold text-xs sm:text-base tracking-tight focus:outline-none focus:underline truncate max-w-[108px] sm:max-w-[230px]" />
+          <div class="flex items-center gap-1 text-[10px] sm:text-[11px] truncate" style="color: var(--text-muted);">
+            <span id="save-status-indicator" class="flex items-center gap-1 shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
+              <span id="save-status-text">IndexedDB ready</span>
+            </span>
+            <span class="hidden sm:inline">•</span>
+            <span id="total-words-badge" class="hidden sm:inline shrink-0">0 words</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Controls -->
+      <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <!-- Rotate 90° Simulated Landscape Toggle (for Portrait-Locked iPhone Apps) -->
+        <button id="btnRotateView" type="button"
+          style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+          class="px-2 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 hover:opacity-90 transition shadow-sm"
+          title="Rotate workspace 90° into side-by-side landscape mode (fixes portrait-locked iPhone apps)">
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path>
+            <path d="M21 3v5h-5"></path>
+          </svg>
+          <span id="rotate-view-label" class="hidden sm:inline">Rotate 90°</span>
+        </button>
+
+        <!-- Continuity Audit -->
+        <button id="btn-continuity-audit" type="button"
+          style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+          class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 hover:opacity-90 transition shadow-sm"
+          title="Scan graph for plot holes, timeline paradoxes, and orphaned beats">
+          <svg class="w-3.5 h-3.5 text-amber-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+            <line x1="12" y1="9" x2="12" y2="13"></line>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+          <span class="hidden lg:inline">Continuity</span>
+          <span id="audit-badge-count" class="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-500">0</span>
+        </button>
+
+        <!-- Compile Manuscript (.md) -->
+        <button id="btn-compile-md" type="button"
+          style="background-color: var(--accent-primary); color: #FFFFFF;"
+          class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 hover:opacity-95 transition shadow-sm"
+          title="Compile scene chain into a Markdown manuscript">
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+          </svg>
+          <span class="hidden sm:inline">Compile .md</span>
+        </button>
+
+        <!-- Encrypted Snapshot Export (.swenc) Quick Button -->
+        <button id="btn-quick-encrypt" type="button"
+          style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+          class="hidden md:flex px-2.5 py-1.5 rounded-lg text-xs font-medium items-center gap-1 hover:opacity-90 transition shadow-sm"
+          title="Export compressed, passphrase-encrypted .swenc snapshot">
+          <svg class="w-3.5 h-3.5 shrink-0" style="color: var(--accent-primary);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          <span class="hidden lg:inline">Encrypted</span>
+        </button>
+
+        <!-- Disk Sync (Desktop Chromium) -->
+        <button id="btn-file-sync" type="button"
+          style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+          class="hidden xl:flex px-2.5 py-1.5 rounded-lg text-xs font-medium items-center gap-1 hover:opacity-90 transition"
+          title="Link a local .json file on disk for direct auto-saving">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          <span id="file-sync-label">Disk Sync</span>
+        </button>
+
+        <!-- Theme & Color Studio Button -->
+        <button id="btn-color-studio" type="button"
+          style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+          class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 hover:opacity-90 transition shadow-sm"
+          title="Customize Canvas Background, Accent, and Text Colors">
+          <span id="color-swatch-preview" class="w-3.5 h-3.5 rounded-full border border-white/40 shrink-0" style="background: var(--accent-primary);"></span>
+          <span class="hidden lg:inline">Colors</span>
+        </button>
+
+        <!-- Fullscreen Toggle -->
+        <button id="btn-fullscreen-toggle" type="button"
+          style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+          class="hidden sm:flex p-1.5 rounded-lg text-xs font-medium items-center gap-1 hover:opacity-90 transition"
+          title="Toggle Fullscreen Mode">
+          <svg id="icon-fs-enter" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <polyline points="9 21 3 21 3 15"></polyline>
+            <line x1="21" y1="3" x2="14" y2="10"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+          <svg id="icon-fs-exit" class="w-4 h-4 shrink-0 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="4 14 10 14 10 20"></polyline>
+            <polyline points="20 10 14 10 14 4"></polyline>
+            <line x1="14" y1="10" x2="21" y2="3"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+        </button>
+
+        <!-- Project & Backups Modal Trigger -->
+        <button id="btn-project-hub" type="button"
+          style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+          class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 hover:opacity-90 transition"
+          title="Backups, Filename Templates, Encrypted Snapshots & Storage Info">
+          <span>Project</span>
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
+
+        <!-- Toggle Writer Drawer -->
+        <button id="btn-toggle-drawer" type="button"
+          style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+          class="p-1.5 rounded-lg hover:opacity-90 transition" title="Show/Hide Markdown Writing Drawer">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="15" y1="3" x2="15" y2="21"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN WORKSPACE SPLIT CONTAINER -->
+    <main id="workspace-main" class="flex-1 flex overflow-hidden relative w-full h-full">
+
+      <!-- LEFT / TOP PANE: INFINITE NODE-GRAPH CANVAS -->
+      <section id="graph-pane" class="flex-1 relative overflow-hidden flex flex-col min-w-0 h-full">
+
+        <!-- Top Floating Filter & Continuity Bar -->
+        <div class="absolute top-2.5 left-2.5 right-2.5 z-30 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none">
+          <div style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle);"
+            class="pointer-events-auto flex items-center gap-1 p-1 rounded-xl shadow-sm">
+            <button id="btn-add-node" type="button"
+              style="background-color: var(--accent-primary); color: #FFF;"
+              class="px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 hover:opacity-95 transition">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              <span>Add Beat</span>
+            </button>
+            <button id="btn-auto-layout" type="button"
+              style="color: var(--text-secondary);"
+              class="px-2 py-1.5 rounded-lg text-xs font-medium hover:opacity-80 transition"
+              title="Arrange nodes chronologically by Timeline Day">
+              Auto-Align
+            </button>
+          </div>
+
+          <div style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle);"
+            class="pointer-events-auto flex items-center gap-1 p-1 rounded-xl shadow-sm flex-wrap">
+            <input id="filter-search" type="text" placeholder="Filter..."
+              style="background-color: var(--bg-app); color: var(--text-primary); border: 1px solid var(--border-subtle);"
+              class="text-xs rounded-lg px-2 py-1 w-20 sm:w-36 focus:outline-none" />
+            <select id="filter-pov" aria-label="Filter by POV"
+              style="background-color: var(--bg-app); color: var(--text-primary); border: 1px solid var(--border-subtle);"
+              class="text-xs rounded-lg px-1.5 py-1 focus:outline-none max-w-[92px] sm:max-w-none">
+              <option value="ALL">All POVs</option>
+            </select>
+            <select id="filter-day" aria-label="Filter by Timeline Day"
+              style="background-color: var(--bg-app); color: var(--text-primary); border: 1px solid var(--border-subtle);"
+              class="text-xs rounded-lg px-1.5 py-1 focus:outline-none">
+              <option value="ALL">All Days</option>
+            </select>
+            <button id="btn-clear-filters" type="button"
+              style="color: var(--text-muted);"
+              class="hidden text-xs px-1.5 py-1 hover:underline">
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <!-- Infinite Canvas Viewport -->
+        <div id="canvas-viewport" class="flex-1 w-full h-full relative overflow-hidden">
+          <div id="canvas-world" class="absolute top-0 left-0 origin-top-left" style="width: 1px; height: 1px;">
+            <svg id="edges-svg" class="overflow-visible absolute top-0 left-0 pointer-events-auto" style="width: 1px; height: 1px;">
+              <defs>
+                <marker id="arrow-leads" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--edge-leads)" />
+                </marker>
+                <marker id="arrow-reveals" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--edge-reveals)" />
+                </marker>
+                <marker id="arrow-blocks" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--edge-blocks)" />
+                </marker>
+                <marker id="arrow-parallel" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--edge-parallel)" />
+                </marker>
+              </defs>
+              <g id="edges-layer"></g>
+              <path id="temp-connection-line" d="" fill="none" stroke="var(--accent-primary)" stroke-width="2.5" stroke-dasharray="5,5" class="hidden pointer-events-none" />
+            </svg>
+            <div id="nodes-layer" class="absolute top-0 left-0"></div>
+          </div>
+        </div>
+
+        <!-- Bottom Canvas Legend & Zoom Controls -->
+        <div style="padding-bottom: max(0px, var(--safe-bottom));" class="absolute bottom-2.5 left-2.5 right-2.5 z-30 flex items-center justify-between gap-2 pointer-events-none">
+          <div style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle); color: var(--text-secondary);"
+            class="pointer-events-auto hidden lg:flex items-center gap-3 px-3 py-1.5 rounded-xl text-[11px] shadow-sm">
+            <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 inline-block" style="background: var(--edge-leads);"></span>Leads to</span>
+            <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 inline-block border-b-2 border-dashed" style="border-color: var(--edge-reveals);"></span>Reveals to</span>
+            <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 inline-block border-b-2 border-dashed" style="border-color: var(--edge-blocks);"></span>Blocks</span>
+            <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 inline-block border-b-2 border-dotted" style="border-color: var(--edge-parallel);"></span>Parallel</span>
+          </div>
+
+          <button id="btn-mobile-open-editor" type="button"
+            style="background-color: var(--accent-primary); color: #FFF;"
+            class="pointer-events-auto md:hidden px-3 py-1.5 rounded-xl text-xs font-medium shadow-md flex items-center gap-1.5">
+            <span>Open Writer</span>
+          </button>
+
+          <div style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+            class="pointer-events-auto flex items-center gap-1 p-1 rounded-xl shadow-sm ml-auto">
+            <span class="text-[11px] px-2 hidden xl:inline" style="color: var(--text-muted);">Pinch/wheel zoom • Drag right dot to link</span>
+            <button id="btn-zoom-out" type="button" class="w-7 h-7 rounded-lg flex items-center justify-center text-sm font-semibold" title="Zoom Out">−</button>
+            <span id="zoom-level-text" class="text-xs font-mono-code w-11 text-center">100%</span>
+            <button id="btn-zoom-in" type="button" class="w-7 h-7 rounded-lg flex items-center justify-center text-sm font-semibold" title="Zoom In">+</button>
+            <button id="btn-zoom-reset" type="button" class="px-2 h-7 rounded-lg text-[11px] font-medium" title="Reset View">Fit</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- DESKTOP / LANDSCAPE VERTICAL SPLIT RESIZER -->
+      <div id="desktopResizer" class="hidden md:flex shrink-0" title="Drag left/right to resize editor drawer">
+        <div class="w-0.5 h-8 rounded-full opacity-50" style="background-color: var(--text-muted);"></div>
+      </div>
+
+      <!-- RIGHT / BOTTOM PANE: MARKDOWN EDITOR DRAWER -->
+      <aside id="editor-drawer" style="background-color: var(--bg-surface); border-left: 1px solid var(--border-subtle);"
+        class="w-full md:w-[46%] lg:w-[44%] flex flex-col h-full shrink-0 z-30">
+
+        <!-- PORTRAIT HORIZONTAL TOP-EDGE RESIZER BAR (Visible on < 768px Portrait) -->
+        <div id="portraitResizer" class="md:hidden px-3 flex items-center justify-between shrink-0 select-none"
+          title="Drag up or down to resize editor drawer height">
+          <button id="btn-portrait-snap" type="button" class="text-[11px] font-medium px-1.5 py-0.5 rounded" style="color: var(--text-secondary);">
+            Snap ↕ <span id="portrait-height-pct" class="font-mono-code text-[10px]">56%</span>
+          </button>
+          <div class="flex flex-col items-center justify-center gap-0.5 pointer-events-none">
+            <span class="w-10 h-1 rounded-full" style="background-color: var(--border-strong);"></span>
+            <span class="w-6 h-0.5 rounded-full opacity-60" style="background-color: var(--border-strong);"></span>
+          </div>
+          <button id="btn-mobile-hide-drawer" type="button" class="text-xs font-semibold px-2 py-0.5 rounded" style="color: var(--text-primary);">
+            Graph ↓
+          </button>
+        </div>
+
+        <!-- Empty State -->
+        <div id="drawer-empty-state" class="flex-1 flex flex-col items-center justify-center p-6 text-center">
+          <div style="background-color: var(--bg-muted); color: var(--text-secondary);" class="w-11 h-11 rounded-2xl flex items-center justify-center mb-2.5">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+            </svg>
+          </div>
+          <h3 class="font-semibold text-sm sm:text-base mb-1">Select a Story Node to Write</h3>
+          <p class="text-xs max-w-xs leading-relaxed mb-3" style="color: var(--text-secondary);">
+            Tap any scene, clue, or character beat on the graph to edit its metadata and draft its Markdown prose.
+          </p>
+          <button id="btn-empty-create" type="button"
+            style="background-color: var(--accent-primary); color: #FFF;"
+            class="px-3.5 py-2 rounded-lg text-xs font-medium shadow-sm hover:opacity-95">
+            + Create New Scene Node
+          </button>
+        </div>
+
+        <!-- Active Node Editor -->
+        <div id="drawer-active-editor" class="hidden flex-1 flex flex-col h-full overflow-hidden">
+          <div style="border-bottom: 1px solid var(--border-subtle); background-color: var(--bg-surface);" class="p-2.5 sm:p-3.5 shrink-0 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <input id="node-title-input" type="text" placeholder="Scene or Beat Title..."
+                style="color: var(--text-primary);"
+                class="flex-1 bg-transparent text-sm sm:text-lg font-bold tracking-tight focus:outline-none border-b border-transparent focus:border-current pb-0.5 min-w-0" />
+              <div class="flex items-center gap-1 shrink-0">
+                <button id="btn-focus-mode" type="button"
+                  style="color: var(--text-secondary); border: 1px solid var(--border-subtle);"
+                  class="hidden md:inline-flex px-2 py-1 rounded-md text-[11px] font-medium">
+                  Expand
+                </button>
+                <button id="btn-delete-node" type="button"
+                  class="p-1.5 rounded-md text-red-500 hover:bg-red-500/10 transition"
+                  title="Delete this node">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Metadata Grid -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2 text-xs">
+              <div>
+                <label class="block text-[10px] uppercase tracking-wider font-semibold mb-0.5" style="color: var(--text-muted);">Type</label>
+                <select id="node-type-select"
+                  style="background-color: var(--bg-app); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+                  class="w-full rounded-md px-2 py-1 text-xs focus:outline-none">
+                  <option value="Scene">Scene</option>
+                  <option value="Clue">Clue / Secret</option>
+                  <option value="Character">Character Arc</option>
+                  <option value="World">World Rule</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] uppercase tracking-wider font-semibold mb-0.5" style="color: var(--text-muted);">POV / Subject</label>
+                <input id="node-pov-input" type="text" placeholder="e.g. Elena" list="pov-suggestions"
+                  style="background-color: var(--bg-app); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+                  class="w-full rounded-md px-2 py-1 text-xs focus:outline-none" />
+                <datalist id="pov-suggestions"></datalist>
+              </div>
+              <div>
+                <label class="block text-[10px] uppercase tracking-wider font-semibold mb-0.5" style="color: var(--text-muted);">Timeline Day</label>
+                <input id="node-day-input" type="number" step="0.5" placeholder="1"
+                  style="background-color: var(--bg-app); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+                  class="w-full rounded-md px-2 py-1 text-xs focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-[10px] uppercase tracking-wider font-semibold mb-0.5" style="color: var(--text-muted);">Status</label>
+                <select id="node-status-select"
+                  style="background-color: var(--bg-app); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+                  class="w-full rounded-md px-2 py-1 text-xs focus:outline-none">
+                  <option value="Idea">Idea</option>
+                  <option value="Drafting">Drafting</option>
+                  <option value="Revised">Revised</option>
+                  <option value="Locked">Locked</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="node-connections-bar" class="flex items-center gap-1.5 flex-wrap pt-0.5 text-[11px]"></div>
+          </div>
+
+          <!-- Markdown Formatting & Mode Toolbar -->
+          <div style="border-bottom: 1px solid var(--border-subtle); background-color: var(--bg-muted);"
+            class="px-2.5 sm:px-3 py-1 flex items-center justify-between gap-2 shrink-0 flex-wrap">
+            <div class="flex items-center gap-0.5 sm:gap-1">
+              <button type="button" data-md-action="bold" class="md-tool-btn px-2 py-1 rounded text-xs font-bold" title="Bold">B</button>
+              <button type="button" data-md-action="italic" class="md-tool-btn px-2 py-1 rounded text-xs italic font-serif-prose" title="Italic">I</button>
+              <button type="button" data-md-action="h2" class="md-tool-btn px-2 py-1 rounded text-xs font-semibold" title="Heading">H2</button>
+              <button type="button" data-md-action="quote" class="md-tool-btn px-2 py-1 rounded text-xs" title="Blockquote">“”</button>
+              <button type="button" data-md-action="hr" class="md-tool-btn px-2 py-1 rounded text-xs" title="Scene Break">---</button>
+              <button type="button" id="btn-insert-wikilink"
+                style="background-color: var(--accent-soft); color: var(--accent-primary);"
+                class="px-2 py-1 rounded text-[11px] font-medium hover:opacity-90 ml-1"
+                title="Insert [[Node Title]] cross-reference link">
+                + [[Link]]
+              </button>
+            </div>
+
+            <div style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle);" class="flex rounded-lg p-0.5 text-[11px] font-medium">
+              <button type="button" data-view-mode="write" class="view-mode-btn px-2 py-0.5 rounded-md">Write</button>
+              <button type="button" data-view-mode="split" class="view-mode-btn px-2 py-0.5 rounded-md hidden sm:inline-block">Split</button>
+              <button type="button" data-view-mode="preview" class="view-mode-btn px-2 py-0.5 rounded-md">Preview</button>
+            </div>
+          </div>
+
+          <!-- Editor & Live Preview Area -->
+          <div id="editor-body-container" class="flex-1 flex overflow-hidden relative min-h-0" style="background-color: var(--bg-elevated);">
+            <textarea id="markdown-textarea"
+              placeholder="Write your scene prose, dialogue, clues, or beat notes in Markdown...&#10;&#10;Tip: Use [[Node Title]] to link directly to any other beat or clue in your story."
+              style="color: var(--text-primary); background-color: var(--bg-elevated);"
+              class="flex-1 h-full p-3.5 sm:p-6 resize-none focus:outline-none font-serif-prose text-base sm:text-lg leading-relaxed"></textarea>
+
+            <div id="markdown-preview-pane"
+              style="border-left: 1px solid var(--border-subtle); background-color: var(--bg-surface);"
+              class="hidden flex-1 h-full p-3.5 sm:p-6 overflow-y-auto md-preview">
+            </div>
+          </div>
+
+          <!-- Drawer Footer Stats -->
+          <div style="border-top: 1px solid var(--border-subtle); background-color: var(--bg-surface); color: var(--text-muted); padding-bottom: max(6px, var(--safe-bottom));"
+            class="px-4 py-1 text-[11px] flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-3">
+              <span id="node-word-count">0 words</span>
+              <span id="node-read-time">0 min read</span>
+            </div>
+            <span class="hidden sm:inline">Ctrl+E preview • Ctrl+S save</span>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- MODAL: THEME & COLOR STUDIO -->
+  <div id="color-studio-modal" class="hidden fixed inset-0 bg-black/55 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+    <div style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+      class="w-full max-w-lg rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
+      <div style="border-bottom: 1px solid var(--border-subtle);" class="p-4 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base">Theme & Color Studio</h3>
+          <p class="text-xs" style="color: var(--text-secondary);">Tune canvas background hue/lightness, accent highlights, and custom text colors.</p>
+        </div>
+        <button id="btn-close-color-studio" class="p-1 text-sm opacity-70 hover:opacity-100">✕</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-5 text-xs flex-1">
+        <!-- Quick Presets -->
+        <div>
+          <label class="block text-[11px] uppercase tracking-wider font-semibold mb-2" style="color: var(--text-muted);">Quick Atmosphere Presets</label>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button type="button" data-theme-preset="daylight" style="border: 1px solid var(--border-subtle); background: #F6F4EF; color: #1F1D1A;"
+              class="p-2 rounded-xl font-semibold text-left flex items-center gap-2 shadow-sm">
+              <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background: #2D5A4C;"></span>
+              <span>Daylight</span>
+            </button>
+            <button type="button" data-theme-preset="midnight" style="border: 1px solid var(--border-subtle); background: #141517; color: #ECEAE4;"
+              class="p-2 rounded-xl font-semibold text-left flex items-center gap-2 shadow-sm">
+              <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background: #529E86;"></span>
+              <span>Midnight</span>
+            </button>
+            <button type="button" data-theme-preset="sepia" style="border: 1px solid var(--border-subtle); background: #EFE3CE; color: #2E2115;"
+              class="p-2 rounded-xl font-semibold text-left flex items-center gap-2 shadow-sm">
+              <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background: #9A4D1E;"></span>
+              <span>Sepia Paper</span>
+            </button>
+            <button type="button" data-theme-preset="terminal" style="border: 1px solid var(--border-subtle); background: #0B1410; color: #86EFAC;"
+              class="p-2 rounded-xl font-semibold text-left flex items-center gap-2 shadow-sm">
+              <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background: #22C55E;"></span>
+              <span>Forest Term</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Background / Canvas HSL Sliders -->
+        <div style="background-color: var(--bg-app); border: 1px solid var(--border-subtle);" class="p-3.5 rounded-xl space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-xs">Canvas & Surface Background (HSL)</span>
+            <span id="bg-hsl-readout" class="font-mono-code text-[11px]" style="color: var(--text-muted);">H 40° · S 22% · L 95%</span>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span>Background Hue (0°–360°)</span>
+              <span id="val-bg-hue" class="font-mono-code">40°</span>
+            </div>
+            <input id="slider-bg-hue" type="range" min="0" max="360" value="40" class="studio-slider hue-gradient w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span>Background Saturation (0%–65%)</span>
+              <span id="val-bg-sat" class="font-mono-code">22%</span>
+            </div>
+            <input id="slider-bg-sat" type="range" min="0" max="65" value="22" class="studio-slider w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span>Background Lightness (6% Dark → 97% Light)</span>
+              <span id="val-bg-light" class="font-mono-code">95%</span>
+            </div>
+            <input id="slider-bg-light" type="range" min="6" max="97" value="95" class="studio-slider w-full" />
+          </div>
+        </div>
+
+        <!-- Accent Color Controls -->
+        <div style="background-color: var(--bg-app); border: 1px solid var(--border-subtle);" class="p-3.5 rounded-xl space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-xs">Primary Accent & Highlight Color</span>
+            <input id="picker-accent-color" type="color" value="#2D5A4C" class="w-7 h-6 rounded cursor-pointer border-0 bg-transparent" title="Pick exact accent color" />
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span>Accent Hue Slider</span>
+              <span id="val-accent-hue" class="font-mono-code">161°</span>
+            </div>
+            <input id="slider-accent-hue" type="range" min="0" max="360" value="161" class="studio-slider hue-gradient w-full" />
+          </div>
+        </div>
+
+        <!-- Text Color Controls & WCAG Contrast Checker -->
+        <div style="background-color: var(--bg-app); border: 1px solid var(--border-subtle);" class="p-3.5 rounded-xl space-y-3">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <span class="font-semibold text-xs">Prose & UI Text Color</span>
+            <div class="flex items-center gap-2">
+              <span id="wcag-contrast-badge" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-500">Contrast 12.4:1 (AAA)</span>
+              <input id="picker-text-color" type="color" value="#1F1D1A" class="w-7 h-6 rounded cursor-pointer border-0 bg-transparent" title="Pick custom text color" />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" data-text-preset="auto" style="border: 1px solid var(--border-subtle); background: var(--bg-elevated);"
+              class="px-2 py-1 rounded-md text-[11px] font-medium">Auto-Contrast</button>
+            <button type="button" data-text-preset="#FFFFFF" style="background: #18181B; color: #FFFFFF;"
+              class="px-2 py-1 rounded-md text-[11px]">Crisp White</button>
+            <button type="button" data-text-preset="#F5EFE6" style="background: #27221E; color: #F5EFE6;"
+              class="px-2 py-1 rounded-md text-[11px]">Warm Ivory</button>
+            <button type="button" data-text-preset="#CBD5E1" style="background: #0F172A; color: #CBD5E1;"
+              class="px-2 py-1 rounded-md text-[11px]">Soft Silver</button>
+            <button type="button" data-text-preset="#1F1D1A" style="background: #F6F4EF; color: #1F1D1A; border: 1px solid #D6D3CD;"
+              class="px-2 py-1 rounded-md text-[11px]">Charcoal Ink</button>
+            <button type="button" data-text-preset="#09090B" style="background: #FFFFFF; color: #09090B; border: 1px solid #D4D4D8;"
+              class="px-2 py-1 rounded-md text-[11px]">Pure Black</button>
+            <button type="button" data-text-preset="#FBBF24" style="background: #1C1917; color: #FBBF24;"
+              class="px-2 py-1 rounded-md text-[11px]">Amber Phosphor</button>
+            <button type="button" data-text-preset="#6EE7B7" style="background: #06140E; color: #6EE7B7;"
+              class="px-2 py-1 rounded-md text-[11px]">Emerald Term</button>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span>Secondary / Metadata Text Contrast</span>
+              <span id="val-muted-strength" class="font-mono-code">65%</span>
+            </div>
+            <input id="slider-muted-strength" type="range" min="35" max="90" value="65" class="studio-slider w-full" />
+          </div>
+        </div>
+      </div>
+
+      <div style="border-top: 1px solid var(--border-subtle);" class="p-3.5 flex items-center justify-between">
+        <button id="btn-reset-colors" type="button" style="border: 1px solid var(--border-subtle);" class="px-3 py-1.5 rounded-lg text-xs font-medium">
+          Reset Default
+        </button>
+        <button id="btn-done-color-studio" type="button" style="background-color: var(--accent-primary); color: #FFF;" class="px-4 py-1.5 rounded-lg text-xs font-medium">
+          Done
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PROJECT, STORAGE, FILENAME TEMPLATES & ENCRYPTED BACKUPS -->
+  <div id="project-hub-modal" class="hidden fixed inset-0 bg-black/55 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+    <div style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+      class="w-full max-w-xl rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
+      <div style="border-bottom: 1px solid var(--border-subtle);" class="p-4 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base">Project Storage, Templates & Cloud-Ready Snapshots</h3>
+          <p class="text-xs" style="color: var(--text-secondary);">IndexedDB auto-save, custom filename templates, and passphrase-encrypted <code class="font-mono-code">.swenc</code> bundles.</p>
+        </div>
+        <button id="btn-close-project-hub" class="p-1 text-sm opacity-70 hover:opacity-100">✕</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-4 text-xs flex-1">
+        <!-- Storage Telemetry Banner -->
+        <div style="background-color: var(--bg-app); border: 1px solid var(--border-subtle);" class="p-3 rounded-xl flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <div class="font-semibold">Active Live Storage Engine</div>
+            <div id="storage-telemetry-detail" style="color: var(--text-secondary);">IndexedDB (storyweaver_db) · Calculating size...</div>
+          </div>
+          <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold" style="background: var(--accent-soft); color: var(--accent-primary);">
+            Multi-Volume Ready
+          </span>
+        </div>
+
+        <!-- Custom Default Filename Template -->
+        <div style="background-color: var(--bg-app); border: 1px solid var(--border-subtle);" class="p-3.5 rounded-xl space-y-2">
+          <div class="flex items-center justify-between">
+            <label for="filename-template-input" class="font-semibold">Default Export Filename Template</label>
+            <span class="text-[10px]" style="color: var(--text-muted);">Applies to .json, .swenc & .md</span>
+          </div>
+          <input id="filename-template-input" type="text" value="storyweaver-{{title}}-{{date}}"
+            style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+            class="w-full rounded-lg px-3 py-2 font-mono-code text-xs focus:outline-none" />
+          <div class="flex items-center justify-between flex-wrap gap-1 text-[11px]" style="color: var(--text-secondary);">
+            <span>Tokens: <code class="font-mono-code">{{title}}</code>, <code class="font-mono-code">{{date}}</code>, <code class="font-mono-code">{{time}}</code>, <code class="font-mono-code">{{nodes}}</code>, <code class="font-mono-code">{{words}}</code></span>
+          </div>
+          <div class="text-[11px] pt-0.5" style="color: var(--accent-primary);">
+            Preview: <span id="filename-template-preview" class="font-mono-code font-medium">storyweaver-untitled-manuscript-2026-12-03.swenc</span>
+          </div>
+        </div>
+
+        <!-- Encrypted Cloud-Folder Snapshots (.swenc) -->
+        <div style="background-color: var(--bg-app); border: 1px solid var(--border-subtle);" class="p-3.5 rounded-xl space-y-2.5">
+          <div>
+            <div class="font-semibold">Compressed, Passphrase-Encrypted Snapshots (.swenc)</div>
+            <p class="mt-0.5 leading-relaxed" style="color: var(--text-secondary);">
+              Compresses your entire manuscript & graph with Gzip and locks it in-browser using PBKDF2 + AES-GCM (256-bit) so you can drop backups straight into Proton Drive or Google Drive.
+            </p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button id="hub-export-encrypted" type="button"
+              style="background-color: var(--accent-primary); color: #FFF;"
+              class="px-3 py-2 rounded-lg font-medium flex items-center justify-center gap-1.5 hover:opacity-95 shadow-sm">
+              <span>Encrypted Export (.swenc)</span>
+            </button>
+            <button id="hub-import-encrypted" type="button"
+              style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+              class="px-3 py-2 rounded-lg font-medium flex items-center justify-center gap-1.5 hover:opacity-90">
+              <span>Import Encrypted (.swenc)</span>
+            </button>
+            <input id="file-import-encrypted-input" type="file" accept=".swenc,.json" class="hidden" />
+          </div>
+        </div>
+
+        <!-- Standard JSON Snapshot Export / Import -->
+        <div style="background-color: var(--bg-app); border: 1px solid var(--border-subtle);" class="p-3.5 rounded-xl space-y-2.5">
+          <div class="font-semibold">Standard Plain-Text JSON Snapshots (.json)</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button id="hub-export-json" type="button"
+              style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle);"
+              class="px-3 py-2 rounded-lg font-medium hover:opacity-90">
+              Export Snapshot (.json)
+            </button>
+            <button id="hub-import-json" type="button"
+              style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle);"
+              class="px-3 py-2 rounded-lg font-medium hover:opacity-90">
+              Import Snapshot (.json)
+            </button>
+            <input id="file-import-input" type="file" accept=".json" class="hidden" />
+          </div>
+        </div>
+
+        <!-- Workspace Actions & Mobile Guide -->
+        <div class="flex items-center justify-between flex-wrap gap-2 pt-1">
+          <div class="flex gap-2">
+            <button id="hub-load-sample" type="button" style="border: 1px solid var(--border-subtle);" class="px-3 py-1.5 rounded-lg font-medium">
+              Load Sample Mystery
+            </button>
+            <button id="hub-fullscreen-guide" type="button" style="border: 1px solid var(--border-subtle);" class="px-3 py-1.5 rounded-lg font-medium">
+              iPhone / iPad Guide
+            </button>
+          </div>
+          <button id="hub-clear-blank" type="button" class="px-3 py-1.5 rounded-lg font-medium text-red-500 hover:bg-red-500/10">
+            Clear Canvas
+          </button>
+        </div>
+      </div>
+
+      <div style="border-top: 1px solid var(--border-subtle);" class="p-3 flex justify-end">
+        <button id="btn-done-project-hub" type="button" style="background-color: var(--accent-primary); color: #FFF;" class="px-4 py-1.5 rounded-lg text-xs font-medium">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PASSPHRASE PROMPT FOR .SWENC ENCRYPT / DECRYPT -->
+  <div id="passphrase-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+    <div style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+      class="w-full max-w-sm rounded-2xl shadow-2xl p-5 space-y-4 text-xs">
+      <div class="flex items-center justify-between">
+        <h3 id="passphrase-modal-title" class="font-bold text-sm">Encrypt Snapshot (.swenc)</h3>
+        <button id="btn-close-passphrase" class="opacity-70 hover:opacity-100">✕</button>
+      </div>
+      <p id="passphrase-modal-desc" style="color: var(--text-secondary);" class="leading-relaxed">
+        Enter a strong passphrase to compress and encrypt your project with AES-GCM (256-bit). Keep this passphrase safe—it cannot be recovered.
+      </p>
+      <div class="space-y-2.5">
+        <div>
+          <label class="block font-medium mb-1">Passphrase</label>
+          <input id="passphrase-input" type="password" autocomplete="new-password" placeholder="Enter passphrase..."
+            style="background-color: var(--bg-app); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+            class="w-full rounded-lg px-3 py-2 text-xs focus:outline-none" />
+        </div>
+        <div id="passphrase-confirm-wrap">
+          <label class="block font-medium mb-1">Confirm Passphrase</label>
+          <input id="passphrase-confirm-input" type="password" autocomplete="new-password" placeholder="Re-enter passphrase..."
+            style="background-color: var(--bg-app); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+            class="w-full rounded-lg px-3 py-2 text-xs focus:outline-none" />
+        </div>
+        <p id="passphrase-error" class="hidden text-red-500 font-medium"></p>
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button id="btn-cancel-passphrase" type="button" style="border: 1px solid var(--border-subtle);" class="px-3 py-1.5 rounded-lg font-medium">Cancel</button>
+        <button id="btn-submit-passphrase" type="button" style="background-color: var(--accent-primary); color: #FFF;" class="px-4 py-1.5 rounded-lg font-medium">
+          Encrypt & Download
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: IPHONE / IPAD / ANDROID FULLSCREEN GUIDE -->
+  <div id="fullscreen-guide-modal" class="hidden fixed inset-0 bg-black/55 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+    <div style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle);" class="w-full max-w-md rounded-2xl shadow-2xl p-5 space-y-3.5 text-xs">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base">iPhone, iPad & Android Display Guide</h3>
+        <button id="btn-close-fs-guide" class="p-1 text-sm opacity-60 hover:opacity-100">✕</button>
+      </div>
+      <div class="space-y-2.5">
+        <div style="background: var(--bg-app); border: 1px solid var(--border-subtle);" class="p-3 rounded-xl">
+          <div class="font-semibold mb-1">iPhone (HTML Viewer Q / Portrait-Locked Wrappers)</div>
+          <p style="color: var(--text-secondary);">In portrait mode, drag the top pill bar on the editor drawer up or down to resize it freely. If your wrapper app locks rotation to portrait, tap <strong>Rotate 90°</strong> in the top bar for side-by-side landscape split mode.</p>
+        </div>
+        <div style="background: var(--bg-app); border: 1px solid var(--border-subtle);" class="p-3 rounded-xl">
+          <div class="font-semibold mb-1">iPad / iPhone (Safari Standalone)</div>
+          <p style="color: var(--text-secondary);">Open in Safari and tap <strong>Share → Add to Home Screen</strong> to launch StoryWeaver as a full-screen web app with native auto-rotation.</p>
+        </div>
+      </div>
+      <div class="flex justify-end pt-1">
+        <button id="btn-done-fs-guide" type="button" style="background-color: var(--accent-primary); color: #FFF;" class="px-4 py-1.5 rounded-lg font-medium">Got It</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EDGE EDITOR -->
+  <div id="edge-modal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+    <div style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle);" class="w-full max-w-sm rounded-2xl shadow-2xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-sm">Edit Story Connection</h3>
+        <button id="btn-close-edge-modal" class="text-xs opacity-60 hover:opacity-100">✕</button>
+      </div>
+      <div class="text-xs p-2.5 rounded-lg" style="background-color: var(--bg-app); color: var(--text-secondary);">
+        <span id="edge-modal-from" class="font-semibold" style="color: var(--text-primary);"></span>
+        <span class="mx-1.5">→</span>
+        <span id="edge-modal-to" class="font-semibold" style="color: var(--text-primary);"></span>
+      </div>
+      <div>
+        <label class="block text-xs font-medium mb-1.5">Relationship Type</label>
+        <select id="edge-type-select"
+          style="background-color: var(--bg-app); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+          class="w-full rounded-lg px-3 py-2 text-xs focus:outline-none">
+          <option value="leads">Leads to (Chronological / Causal Sequence)</option>
+          <option value="reveals">Reveals to (Clue / Knowledge Transfer)</option>
+          <option value="blocks">Blocks / Conflicts (Obstacle / Contradiction)</option>
+          <option value="parallel">Parallel / Same Time (Multi-POV Sync)</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium mb-1">Custom Label (Optional)</label>
+        <input id="edge-custom-label" type="text" placeholder="e.g. '3 hours later' or 'proves alibi false'"
+          style="background-color: var(--bg-app); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+          class="w-full rounded-lg px-3 py-2 text-xs focus:outline-none" />
+      </div>
+      <div class="flex items-center justify-between pt-2">
+        <button id="btn-delete-edge" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium text-red-500 hover:bg-red-500/10">
+          Delete Link
+        </button>
+        <div class="flex gap-2">
+          <button id="btn-swap-edge" type="button" style="border: 1px solid var(--border-subtle);" class="px-3 py-1.5 rounded-lg text-xs font-medium">
+            Reverse
+          </button>
+          <button id="btn-save-edge" type="button" style="background-color: var(--accent-primary); color: #FFF;" class="px-3.5 py-1.5 rounded-lg text-xs font-medium">
+            Save
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONTINUITY AUDIT -->
+  <div id="audit-modal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+    <div style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle);" class="w-full max-w-lg rounded-2xl shadow-2xl flex flex-col max-h-[82vh]">
+      <div style="border-bottom: 1px solid var(--border-subtle);" class="p-4 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base">Story Continuity Audit</h3>
+          <p class="text-xs" style="color: var(--text-secondary);">Automated structural check for timeline paradoxes, orphaned beats, and unlinked clues.</p>
+        </div>
+        <button id="btn-close-audit" class="p-1 text-sm opacity-60 hover:opacity-100">✕</button>
+      </div>
+      <div id="audit-results-list" class="p-4 overflow-y-auto space-y-2.5 text-xs flex-1"></div>
+      <div style="border-top: 1px solid var(--border-subtle);" class="p-3 flex justify-end">
+        <button id="btn-done-audit" style="background-color: var(--accent-primary); color: #FFF;" class="px-4 py-1.5 rounded-lg text-xs font-medium">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: MANUSCRIPT COMPILER (.MD) -->
+  <div id="compile-modal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+    <div style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle);" class="w-full max-w-3xl rounded-2xl shadow-2xl flex flex-col max-h-[88vh]">
+      <div style="border-bottom: 1px solid var(--border-subtle);" class="p-4 flex items-center justify-between gap-2 flex-wrap">
+        <div>
+          <h3 class="font-bold text-base">Compiled Manuscript Preview</h3>
+          <p class="text-xs" style="color: var(--text-secondary);">Ordered by primary <span class="font-semibold">Leads to</span> chains and Timeline Day.</p>
+        </div>
+        <div class="flex items-center gap-3 text-xs">
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="compile-include-meta" type="checkbox" checked class="rounded" />
+            <span>Include POV & Day headers</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="compile-scenes-only" type="checkbox" checked class="rounded" />
+            <span>Scene nodes only</span>
+          </label>
+          <button id="btn-close-compile" class="p-1 text-sm opacity-60 hover:opacity-100">✕</button>
+        </div>
+      </div>
+      <div class="p-4 flex-1 overflow-hidden flex flex-col">
+        <textarea id="compiled-markdown-output" readonly
+          style="background-color: var(--bg-app); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+          class="w-full flex-1 p-4 rounded-xl font-mono-code text-xs leading-relaxed resize-none focus:outline-none"></textarea>
+      </div>
+      <div style="border-top: 1px solid var(--border-subtle);" class="p-3.5 flex items-center justify-between gap-2 flex-wrap">
+        <span id="compile-stats-label" class="text-xs" style="color: var(--text-secondary);"></span>
+        <div class="flex items-center gap-2">
+          <button id="btn-copy-compiled" type="button" style="border: 1px solid var(--border-subtle);" class="px-3.5 py-1.5 rounded-lg text-xs font-medium">
+            Copy to Clipboard
+          </button>
+          <button id="btn-download-compiled" type="button" style="background-color: var(--accent-primary); color: #FFF;" class="px-4 py-1.5 rounded-lg text-xs font-medium shadow-sm">
+            Download .md File
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: WIKI-LINK PICKER -->
+  <div id="wikilink-modal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+    <div style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle);" class="w-full max-w-sm rounded-2xl shadow-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-sm">Insert Cross-Reference Link</h3>
+        <button id="btn-close-wikilink" class="text-xs opacity-60 hover:opacity-100">✕</button>
+      </div>
+      <input id="wikilink-search" type="text" placeholder="Search node title..."
+        style="background-color: var(--bg-app); border: 1px solid var(--border-subtle); color: var(--text-primary);"
+        class="w-full rounded-lg px-3 py-1.5 text-xs focus:outline-none" />
+      <div id="wikilink-list" class="max-h-56 overflow-y-auto space-y-1 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRMATION -->
+  <div id="confirm-modal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+    <div style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle);" class="w-full max-w-sm rounded-2xl shadow-2xl p-5 space-y-4">
+      <h3 id="confirm-title" class="font-bold text-sm">Are you sure?</h3>
+      <p id="confirm-message" class="text-xs leading-relaxed" style="color: var(--text-secondary);"></p>
+      <div class="flex justify-end gap-2">
+        <button id="btn-confirm-cancel" style="border: 1px solid var(--border-subtle);" class="px-3 py-1.5 rounded-lg text-xs font-medium">Cancel</button>
+        <button id="btn-confirm-ok" style="background-color: var(--accent-primary); color: #FFF;" class="px-3.5 py-1.5 rounded-lg text-xs font-medium">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-banner" style="background-color: var(--text-primary); color: var(--bg-elevated);"
+    class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-xs font-medium shadow-lg transition-opacity max-w-[90vw] text-center">
+  </div>
+
+  <script>
+    /**
+     * StoryWeaver — Single-File Hybrid Node-Graph & Markdown Story Studio
+     * Features:
+     *  - Fixed Preview word-wrap in Split and Preview modes (#editor-body-container & .md-preview)
+     *  - Touch-draggable Portrait Horizontal Drawer Resizer (#portraitResizer) with snap presets
+     *  - Rotate 90° Simulated Landscape View (#btnRotateView) for portrait-locked iOS WebView apps
+     *    with full 90-degree pointer coordinate transformation for dragging, panning & resizing
+     *  - IndexedDB primary auto-save ('storyweaver_db') + legacy localStorage migration
+     *  - Custom filename templates & Gzip + AES-GCM passphrase-encrypted .swenc snapshots
+     *  - Continuous HSL Background & Accent sliders + Custom Text Color Studio
+     */
+
+    const IDB_NAME = 'storyweaver_db';
+    const IDB_STORE = 'projects';
+    const IDB_KEY = 'current_project';
+    const LEGACY_STORAGE_KEYS = ['storyweaver_project_v1', 'storyweaver_v1'];
+
+    const DEFAULT_THEME_CONFIG = {
+      bgHue: 40,
+      bgSat: 22,
+      bgLight: 95,
+      accentHex: '#2D5A4C',
+      accentHue: 161,
+      textMode: 'auto',
+      customTextHex: '#1F1D1A',
+      mutedStrength: 65
+    };
+
+    const THEME_PRESETS = {
+      daylight: { bgHue: 40, bgSat: 22, bgLight: 95, accentHex: '#2D5A4C', accentHue: 161, textMode: 'auto', customTextHex: '#1F1D1A', mutedStrength: 65 },
+      midnight: { bgHue: 220, bgSat: 10, bgLight: 9, accentHex: '#529E86', accentHue: 161, textMode: 'auto', customTextHex: '#ECEAE4', mutedStrength: 65 },
+      sepia: { bgHue: 36, bgSat: 48, bgLight: 87, accentHex: '#9A4D1E', accentHue: 23, textMode: 'custom', customTextHex: '#2E2115', mutedStrength: 68 },
+      terminal: { bgHue: 152, bgSat: 32, bgLight: 7, accentHex: '#22C55E', accentHue: 142, textMode: 'custom', customTextHex: '#86EFAC', mutedStrength: 65 }
+    };
+
+    function createSampleProject() {
+      return {
+        title: "The Glass Meridian",
+        updatedAt: new Date().toISOString(),
+        filenameTemplate: "storyweaver-{{title}}-{{date}}",
+        portraitDrawerPct: 56,
+        themeConfig: { ...DEFAULT_THEME_CONFIG },
+        viewport: { x: 60, y: 80, zoom: 0.92 },
+        nodes: [
+          {
+            id: "n1",
+            title: "1. The Lighthouse Signal",
+            type: "Scene",
+            pov: "Elena",
+            day: 1,
+            status: "Revised",
+            x: 60,
+            y: 120,
+            content: "## 04:15 AM — Outer Shoals\n\nThe optical relay wasn't supposed to transmit during a geomagnetic blackout, yet the amber pulse cut cleanly through the fog every eleven seconds.\n\nElena adjusted the brass vernier on her receiver. Someone inside **Sector 4** was using an obsolete maritime cipher—the same one her brother had taught her before the [[2. The Missing Manifest]].\n\n---\n\n\"Log the bearing,\" she told the helm, keeping her voice steady. \"And don't broadcast our position to Harbor Control.\""
+          },
+          {
+            id: "n2",
+            title: "2. The Missing Manifest",
+            type: "Clue",
+            pov: "Shared",
+            day: 1,
+            status: "Locked",
+            x: 370,
+            y: 40,
+            content: "### Key Evidence: Dockyard Ledger #409\n\n* **Origin:** Sub-level Vault B\n* **Discrepancy:** Three crates of *resonance quartz* signed out under Inspector Vance's seal at 23:40.\n* **Continuity Note:** Vance claims he was aboard the ferry at that hour (see [[3. Vance's Alibi]])."
+          },
+          {
+            id: "n3",
+            title: "3. Vance's Alibi",
+            type: "Scene",
+            pov: "Marcus",
+            day: 1,
+            status: "Drafting",
+            x: 370,
+            y: 250,
+            content: "## Midnight Ferry Crossing\n\nMarcus watched Inspector Vance order a third black coffee from the galley steward. The ferry's chronometer read **23:45**.\n\nIf Vance was genuinely crossing the strait at midnight, he couldn't have stamped [[2. The Missing Manifest]] at the dockyard. Either the ledger was forged, or Vance has an accomplice with his cipher key."
+          },
+          {
+            id: "n4",
+            title: "4. Quartz Resonance Rule",
+            type: "World",
+            pov: "Lore",
+            day: 1,
+            status: "Locked",
+            x: 690,
+            y: 40,
+            content: "### World Constraint: Acoustic Quartz\n\nUnshielded resonance quartz hums at **432 Hz** whenever brought within fifty meters of seawater.\n\n> *Writer reminder:* Any character smuggling the crates by boat will be detectable by acoustic hydrophones unless lined with lead foil."
+          },
+          {
+            id: "n5",
+            title: "5. Confrontation at Pier 9",
+            type: "Scene",
+            pov: "Elena",
+            day: 2,
+            status: "Drafting",
+            x: 690,
+            y: 240,
+            content: "## Day 2 — Low Tide\n\nElena cornered the harbor master beside the rusted drydock gates, holding the carbon copy of [[2. The Missing Manifest]].\n\nBefore he could answer, a low metallic hum vibrated through the wet planks beneath their boots—432 Hz, rising from the bilge of the trawler moored below ([[4. Quartz Resonance Rule]])."
+          },
+          {
+            id: "n6",
+            title: "6. Marcus Intercepts the Trawler",
+            type: "Scene",
+            pov: "Marcus",
+            day: 2.5,
+            status: "Idea",
+            x: 1010,
+            y: 150,
+            content: "## Evening — The Narrows\n\nActing on Elena's radio flare from [[5. Confrontation at Pier 9]], Marcus cuts off the trawler before it reaches open water.\n\n* **Goal:** Recover the crates and uncover who forged Vance's seal."
+          }
+        ],
+        edges: [
+          { id: "e1", from: "n1", to: "n3", type: "parallel", label: "Same night" },
+          { id: "e2", from: "n2", to: "n3", type: "blocks", label: "Contradicts alibi" },
+          { id: "e3", from: "n1", to: "n5", type: "leads", label: "Leads to" },
+          { id: "e4", from: "n2", to: "n5", type: "reveals", label: "Proves theft" },
+          { id: "e5", from: "n4", to: "n5", type: "reveals", label: "Exposes cargo" },
+          { id: "e6", from: "n3", to: "n5", type: "leads", label: "Joins investigation" },
+          { id: "e7", from: "n5", to: "n6", type: "leads", label: "Leads to" }
+        ]
+      };
+    }
+
+    let state = createSampleProject();
+    let storageBackend = 'IndexedDB';
+    let lastSavedBytes = 0;
+
+    let selectedNodeId = null;
+    let editingEdgeId = null;
+    let editorViewMode = 'split';
+    let isEditorExpanded = false;
+    let isDrawerOpen = true;
+    let isSimulatedLandscape = false;
+    let saveTimeout = null;
+    let fileHandle = null;
+    let passphraseModalMode = 'encrypt';
+    let pendingEncryptedEnvelope = null;
+
+    // Pointer & Multi-Touch Pinch/Pan/Resize State
+    let isPanning = false;
+    let panStart = { x: 0, y: 0 };
+    let draggingNode = null;
+    let dragOffset = { x: 0, y: 0 };
+    let connectingFromNodeId = null;
+    let isResizingDesktopPane = false;
+    let isResizingPortraitPane = false;
+    const activePointers = new Map();
+    let pinchStartDist = null;
+    let pinchStartZoom = 1;
+    let pinchMidpoint = null;
+
+    const appShell = document.getElementById('appShell');
+    const canvasViewport = document.getElementById('canvas-viewport');
+    const canvasWorld = document.getElementById('canvas-world');
+    const nodesLayer = document.getElementById('nodes-layer');
+    const edgesLayer = document.getElementById('edges-layer');
+    const tempConnectionLine = document.getElementById('temp-connection-line');
+    const editorDrawer = document.getElementById('editor-drawer');
+    const graphPane = document.getElementById('graph-pane');
+    const workspaceMain = document.getElementById('workspace-main');
+
+    function clientToAppCoords(clientX, clientY) {
+      if (!isSimulatedLandscape) {
+        return { x: clientX, y: clientY };
+      }
+      const screenW = window.innerWidth;
+      return {
+        x: clientY,
+        y: screenW - clientX
+      };
+    }
+
+    function getLogicalAppDimensions() {
+      const vv = window.visualViewport;
+      const rawH = vv ? vv.height : window.innerHeight;
+      const rawW = vv ? vv.width : window.innerWidth;
+      return isSimulatedLandscape
+        ? { width: rawH, height: rawW }
+        : { width: rawW, height: rawH };
+    }
+
+    function isPortraitNarrowLayout() {
+      return !isSimulatedLandscape && window.innerWidth < 768;
+    }
+
+    function screenToWorld(clientX, clientY) {
+      const appPt = clientToAppCoords(clientX, clientY);
+      const vpRect = canvasViewport.getBoundingClientRect();
+      const vpLocalLeft = isSimulatedLandscape ? vpRect.top : vpRect.left;
+      const vpLocalTop = isSimulatedLandscape ? (window.innerWidth - vpRect.right) : vpRect.top;
+
+      return {
+        x: (appPt.x - vpLocalLeft - state.viewport.x) / state.viewport.zoom,
+        y: (appPt.y - vpLocalTop - state.viewport.y) / state.viewport.zoom
+      };
+    }
+
+    function setPortraitDrawerHeightPct(pct, shouldSave = false) {
+      const clamped = Math.min(Math.max(pct, 22), 88);
+      state.portraitDrawerPct = Math.round(clamped * 10) / 10;
+      document.documentElement.style.setProperty('--portrait-drawer-h', `${state.portraitDrawerPct}%`);
+      const pctLabel = document.getElementById('portrait-height-pct');
+      if (pctLabel) pctLabel.textContent = `${Math.round(state.portraitDrawerPct)}%`;
+      if (shouldSave) scheduleAutoSave();
+    }
+
+    function cyclePortraitSnapHeight() {
+      const presets = [42, 66, 86];
+      const cur = state.portraitDrawerPct || 56;
+      const next = presets.find(p => p > cur + 4) || presets[0];
+      setPortraitDrawerHeightPct(next, true);
+    }
+
+    function toggleRotatedLandscapeMode() {
+      isSimulatedLandscape = !isSimulatedLandscape;
+      appShell.classList.toggle('rotated-landscape', isSimulatedLandscape);
+
+      const btn = document.getElementById('btnRotateView');
+      const label = document.getElementById('rotate-view-label');
+      if (isSimulatedLandscape) {
+        btn.style.backgroundColor = 'var(--accent-primary)';
+        btn.style.color = '#FFFFFF';
+        label.textContent = 'Exit 90°';
+        isDrawerOpen = true;
+        editorDrawer.classList.remove('hidden');
+        if (!selectedNodeId && state.nodes.length > 0) {
+          selectNode(state.nodes[0].id);
+        }
+        showToast("90° Landscape mode active — drag center divider to resize");
+      } else {
+        btn.style.backgroundColor = 'var(--bg-elevated)';
+        btn.style.color = 'var(--text-primary)';
+        label.textContent = 'Rotate 90°';
+        editorDrawer.style.width = '';
+        applyResponsiveDrawerDefaults();
+        showToast("Returned to standard orientation");
+      }
+
+      syncViewportMetrics();
+      renderAll();
+    }
+
+    function openStoryDatabase() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+          reject(new Error("IndexedDB not supported"));
+          return;
+        }
+        const request = indexedDB.open(IDB_NAME, 1);
+        request.onupgradeneeded = (event) => {
+          const db = event.target.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE);
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("IndexedDB open failed"));
+      });
+    }
+
+    async function idbGetProject() {
+      const db = await openStoryDatabase();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const store = tx.objectStore(IDB_STORE);
+        const req = store.get(IDB_KEY);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function idbPutProject(projectObj) {
+      const db = await openStoryDatabase();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        const store = tx.objectStore(IDB_STORE);
+        const req = store.put(projectObj, IDB_KEY);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function normalizeProjectState(raw) {
+      const base = createSampleProject();
+      return {
+        title: raw.title || "Untitled Manuscript",
+        updatedAt: raw.updatedAt || new Date().toISOString(),
+        filenameTemplate: raw.filenameTemplate || "storyweaver-{{title}}-{{date}}",
+        portraitDrawerPct: typeof raw.portraitDrawerPct === 'number' ? raw.portraitDrawerPct : 56,
+        themeConfig: { ...DEFAULT_THEME_CONFIG, ...(raw.themeConfig || {}) },
+        viewport: { x: 60, y: 80, zoom: 1, ...(raw.viewport || {}) },
+        nodes: Array.isArray(raw.nodes) ? raw.nodes : base.nodes,
+        edges: Array.isArray(raw.edges) ? raw.edges : base.edges
+      };
+    }
+
+    async function loadProjectFromStorage() {
+      try {
+        const idbData = await idbGetProject();
+        storageBackend = 'IndexedDB';
+        if (idbData && Array.isArray(idbData.nodes)) {
+          state = normalizeProjectState(idbData);
+          await saveProjectNow(true);
+          return;
+        }
+      } catch (err) {
+        console.warn("IndexedDB unavailable, falling back to localStorage:", err);
+        storageBackend = 'localStorage';
+      }
+
+      for (const key of LEGACY_STORAGE_KEYS) {
+        try {
+          const legacyRaw = localStorage.getItem(key);
+          if (legacyRaw) {
+            const parsed = JSON.parse(legacyRaw);
+            if (parsed && Array.isArray(parsed.nodes)) {
+              state = normalizeProjectState(parsed);
+              await saveProjectNow(true);
+              showToast(`Migrated existing story into ${storageBackend}`);
+              return;
+            }
+          }
+        } catch (e) {
+          console.warn("Legacy migration skipped:", e);
+        }
+      }
+
+      state = createSampleProject();
+      await saveProjectNow(true);
+    }
+
+    function scheduleAutoSave() {
+      state.updatedAt = new Date().toISOString();
+      updateSaveIndicator("Saving...", true);
+      if (saveTimeout) clearTimeout(saveTimeout);
+      saveTimeout = setTimeout(() => {
+        saveProjectNow(false);
+      }, 300);
+    }
+
+    async function saveProjectNow(isInitial = false) {
+      state.updatedAt = new Date().toISOString();
+      const serialized = JSON.stringify(state);
+      lastSavedBytes = new TextEncoder().encode(serialized).length;
+      const sizeStr = formatByteSize(lastSavedBytes);
+      const timeStr = new Date().toTimeString().slice(0, 5);
+
+      try {
+        if (storageBackend === 'IndexedDB') {
+          await idbPutProject(state);
+        } else {
+          localStorage.setItem(LEGACY_STORAGE_KEYS[0], serialized);
+        }
+        updateSaveIndicator(`Saved · ${sizeStr} · ${timeStr}`, false);
+      } catch (err) {
+        try {
+          localStorage.setItem(LEGACY_STORAGE_KEYS[0], serialized);
+          storageBackend = 'localStorage';
+          updateSaveIndicator(`Saved · ${sizeStr} · ${timeStr}`, false);
+        } catch (lsErr) {
+          updateSaveIndicator("Storage full — Export .swenc!", true);
+        }
+      }
+
+      updateStorageTelemetryUI();
+      updateTotalWordCount();
+      updateAuditBadge();
+
+      if (!isInitial && fileHandle) {
+        try {
+          const writable = await fileHandle.createWritable();
+          await writable.write(JSON.stringify(state, null, 2));
+          await writable.close();
+          updateSaveIndicator(`Synced · Disk + ${storageBackend}`, false);
+        } catch (fsErr) {
+          console.warn("Disk sync interrupted:", fsErr);
+        }
+      }
+    }
+
+    function formatByteSize(bytes) {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function updateSaveIndicator(text, isPending = false) {
+      const label = document.getElementById('save-status-text');
+      const dot = document.querySelector('#save-status-indicator span:first-child');
+      label.textContent = text;
+      dot.className = isPending
+        ? "w-1.5 h-1.5 rounded-full bg-amber-500 inline-block animate-pulse"
+        : "w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block";
+    }
+
+    function updateStorageTelemetryUI() {
+      const el = document.getElementById('storage-telemetry-detail');
+      if (!el) return;
+      const totalWords = state.nodes.reduce((sum, n) => sum + countWords(n.content), 0);
+      el.textContent = `${storageBackend} (${IDB_NAME}) · ${formatByteSize(lastSavedBytes)} · ${state.nodes.length} nodes · ${totalWords.toLocaleString()} words`;
+    }
+
+    function resolveFilename(extension) {
+      const tpl = (state.filenameTemplate || 'storyweaver-{{title}}-{{date}}').trim();
+      const now = new Date();
+      const dateStr = now.toISOString().slice(0, 10);
+      const timeStr = now.toTimeString().slice(0, 8).replace(/:/g, '-');
+      const safeTitle = (state.title || 'untitled')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'untitled';
+      const totalWords = state.nodes.reduce((sum, n) => sum + countWords(n.content), 0);
+
+      let resolved = tpl
+        .replace(/\{\{\s*title\s*\}\}/gi, safeTitle)
+        .replace(/\{\{\s*date\s*\}\}/gi, dateStr)
+        .replace(/\{\{\s*time\s*\}\}/gi, timeStr)
+        .replace(/\{\{\s*nodes\s*\}\}/gi, String(state.nodes.length))
+        .replace(/\{\{\s*words\s*\}\}/gi, String(totalWords));
+
+      resolved = resolved.replace(/[<>:"/\\|?*]+/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '');
+      if (!resolved) resolved = `storyweaver-${dateStr}`;
+      return `${resolved}.${extension}`;
+    }
+
+    function updateFilenameTemplatePreview() {
+      const previewEl = document.getElementById('filename-template-preview');
+      if (previewEl) {
+        previewEl.textContent = resolveFilename('swenc');
+      }
+    }
+
+    function bytesToBase64(uint8Arr) {
+      let binary = '';
+      const chunkSize = 0x8000;
+      for (let i = 0; i < uint8Arr.length; i += chunkSize) {
+        binary += String.fromCharCode.apply(null, uint8Arr.subarray(i, i + chunkSize));
+      }
+      return btoa(binary);
+    }
+
+    function base64ToBytes(base64) {
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return bytes;
+    }
+
+    async function compressUtf8Bytes(utf8Bytes) {
+      if (typeof CompressionStream === 'function') {
+        const cs = new CompressionStream('gzip');
+        const writer = cs.writable.getWriter();
+        writer.write(utf8Bytes);
+        writer.close();
+        const compressedBuffer = await new Response(cs.readable).arrayBuffer();
+        return { bytes: new Uint8Array(compressedBuffer), compressed: true };
+      }
+      return { bytes: utf8Bytes, compressed: false };
+    }
+
+    async function decompressToUtf8Bytes(bytes, isCompressed) {
+      if (!isCompressed) return bytes;
+      if (typeof DecompressionStream !== 'function') {
+        throw new Error("This browser does not support gzip DecompressionStream.");
+      }
+      const ds = new DecompressionStream('gzip');
+      const writer = ds.writable.getWriter();
+      writer.write(bytes);
+      writer.close();
+      const decompressedBuffer = await new Response(ds.readable).arrayBuffer();
+      return new Uint8Array(decompressedBuffer);
+    }
+
+    async function deriveAesKey(passphrase, saltBytes) {
+      const enc = new TextEncoder();
+      const keyMaterial = await crypto.subtle.importKey(
+        'raw',
+        enc.encode(passphrase),
+        { name: 'PBKDF2' },
+        false,
+        ['deriveKey']
+      );
+      return crypto.subtle.deriveKey(
+        {
+          name: 'PBKDF2',
+          salt: saltBytes,
+          iterations: 250000,
+          hash: 'SHA-256'
+        },
+        keyMaterial,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+      );
+    }
+
+    async function encryptProjectToEnvelope(projectObj, passphrase) {
+      if (!window.crypto || !window.crypto.subtle) {
+        throw new Error("Web Crypto API is unavailable in this browser context.");
+      }
+      const jsonString = JSON.stringify(projectObj);
+      const utf8Bytes = new TextEncoder().encode(jsonString);
+      const { bytes: payloadBytes, compressed } = await compressUtf8Bytes(utf8Bytes);
+
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const aesKey = await deriveAesKey(passphrase, salt);
+
+      const cipherBuffer = await crypto.subtle.encrypt(
+        { name: 'AES-GCM', iv },
+        aesKey,
+        payloadBytes
+      );
+
+      return {
+        format: "storyweaver-encrypted-v1",
+        compressed,
+        createdAt: new Date().toISOString(),
+        salt: bytesToBase64(salt),
+        iv: bytesToBase64(iv),
+        ciphertext: bytesToBase64(new Uint8Array(cipherBuffer))
+      };
+    }
+
+    async function decryptEnvelopeToProject(envelope, passphrase) {
+      if (!envelope || envelope.format !== "storyweaver-encrypted-v1") {
+        throw new Error("Unrecognized .swenc file format.");
+      }
+      const salt = base64ToBytes(envelope.salt);
+      const iv = base64ToBytes(envelope.iv);
+      const ciphertext = base64ToBytes(envelope.ciphertext);
+
+      const aesKey = await deriveAesKey(passphrase, salt);
+      const plainBuffer = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv },
+        aesKey,
+        ciphertext
+      );
+
+      const utf8Bytes = await decompressToUtf8Bytes(new Uint8Array(plainBuffer), Boolean(envelope.compressed));
+      const jsonString = new TextDecoder().decode(utf8Bytes);
+      const parsed = JSON.parse(jsonString);
+      if (!parsed || !Array.isArray(parsed.nodes)) {
+        throw new Error("Decrypted data is not a valid StoryWeaver project.");
+      }
+      return parsed;
+    }
+
+    function openPassphraseModal(mode, envelope = null) {
+      passphraseModalMode = mode;
+      pendingEncryptedEnvelope = envelope;
+      const modal = document.getElementById('passphrase-modal');
+      const titleEl = document.getElementById('passphrase-modal-title');
+      const descEl = document.getElementById('passphrase-modal-desc');
+      const confirmWrap = document.getElementById('passphrase-confirm-wrap');
+      const submitBtn = document.getElementById('btn-submit-passphrase');
+      const errEl = document.getElementById('passphrase-error');
+      const p1 = document.getElementById('passphrase-input');
+      const p2 = document.getElementById('passphrase-confirm-input');
+
+      p1.value = '';
+      p2.value = '';
+      errEl.classList.add('hidden');
+
+      if (mode === 'encrypt') {
+        titleEl.textContent = "Encrypt Snapshot (.swenc)";
+        descEl.textContent = "Compresses your manuscript & graph with Gzip and encrypts it with AES-GCM (256-bit) for safe cloud drive storage.";
+        confirmWrap.classList.remove('hidden');
+        submitBtn.textContent = "Encrypt & Download";
+      } else {
+        titleEl.textContent = "Decrypt Snapshot (.swenc)";
+        descEl.textContent = "Enter the passphrase used when this encrypted StoryWeaver snapshot was created.";
+        confirmWrap.classList.add('hidden');
+        submitBtn.textContent = "Decrypt & Restore";
+      }
+
+      modal.classList.remove('hidden');
+      setTimeout(() => p1.focus(), 40);
+    }
+
+    function hslToHex(h, s, l) {
+      s /= 100;
+      l /= 100;
+      const k = n => (n + h / 30) % 12;
+      const a = s * Math.min(l, 1 - l);
+      const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+      const toHex = x => Math.round(x * 255).toString(16).padStart(2, '0');
+      return `#${toHex(f(0))}${toHex(f(8))}${toHex(f(4))}`.toUpperCase();
+    }
+
+    function hexToRgb(hex) {
+      const clean = hex.replace('#', '');
+      const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean;
+      const num = parseInt(full, 16);
+      return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+    }
+
+    function hexToHsl(hex) {
+      const { r: r255, g: g255, b: b255 } = hexToRgb(hex);
+      const r = r255 / 255, g = g255 / 255, b = b255 / 255;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      let h = 0, s = 0, l = (max + min) / 2;
+      if (max !== min) {
+        const d = max - min;
+        s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+        switch (max) {
+          case r: h = (g - b) / d + (g < b ? 6 : 0); break;
+          case g: h = (b - r) / d + 2; break;
+          case b: h = (r - g) / d + 4; break;
+        }
+        h /= 6;
+      }
+      return { h: Math.round(h * 360), s: Math.round(s * 100), l: Math.round(l * 100) };
+    }
+
+    function relativeLuminance(hex) {
+      const { r, g, b } = hexToRgb(hex);
+      const srgb = [r, g, b].map(v => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * srgb[0] + 0.7152 * srgb[1] + 0.0722 * srgb[2];
+    }
+
+    function getWcagContrastRatio(hex1, hex2) {
+      const l1 = relativeLuminance(hex1);
+      const l2 = relativeLuminance(hex2);
+      const lighter = Math.max(l1, l2);
+      const darker = Math.min(l1, l2);
+      return (lighter + 0.05) / (darker + 0.05);
+    }
+
+    function mixHexColors(hex1, hex2, weight) {
+      const c1 = hexToRgb(hex1);
+      const c2 = hexToRgb(hex2);
+      const r = Math.round(c1.r * weight + c2.r * (1 - weight));
+      const g = Math.round(c1.g * weight + c2.g * (1 - weight));
+      const b = Math.round(c1.b * weight + c2.b * (1 - weight));
+      return `#${[r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+    }
+
+    function applyThemeConfig(shouldSave = false) {
+      const cfg = state.themeConfig || DEFAULT_THEME_CONFIG;
+      const isLight = cfg.bgLight >= 52;
+
+      const bgApp = hslToHex(cfg.bgHue, cfg.bgSat, cfg.bgLight);
+      const bgSurface = isLight
+        ? hslToHex(cfg.bgHue, Math.max(4, cfg.bgSat - 6), Math.min(99, cfg.bgLight + 3))
+        : hslToHex(cfg.bgHue, Math.max(4, cfg.bgSat - 2), Math.min(24, cfg.bgLight + 4));
+      const bgElevated = isLight
+        ? hslToHex(cfg.bgHue, Math.max(0, cfg.bgSat - 10), Math.min(100, cfg.bgLight + 5))
+        : hslToHex(cfg.bgHue, Math.max(4, cfg.bgSat - 2), Math.min(30, cfg.bgLight + 8));
+      const bgMuted = isLight
+        ? hslToHex(cfg.bgHue, cfg.bgSat, Math.max(12, cfg.bgLight - 5))
+        : hslToHex(cfg.bgHue, cfg.bgSat, Math.min(35, cfg.bgLight + 12));
+      const borderSubtle = isLight
+        ? hslToHex(cfg.bgHue, Math.min(40, cfg.bgSat + 4), Math.max(15, cfg.bgLight - 12))
+        : hslToHex(cfg.bgHue, Math.min(40, cfg.bgSat + 4), Math.min(45, cfg.bgLight + 17));
+      const borderStrong = isLight
+        ? hslToHex(cfg.bgHue, Math.min(45, cfg.bgSat + 6), Math.max(20, cfg.bgLight - 24))
+        : hslToHex(cfg.bgHue, Math.min(45, cfg.bgSat + 6), Math.min(55, cfg.bgLight + 28));
+      const gridDot = isLight
+        ? hslToHex(cfg.bgHue, Math.min(35, cfg.bgSat + 4), Math.max(18, cfg.bgLight - 17))
+        : hslToHex(cfg.bgHue, Math.min(35, cfg.bgSat + 4), Math.min(42, cfg.bgLight + 15));
+
+      const textPrimary = cfg.textMode === 'custom'
+        ? cfg.customTextHex
+        : (isLight ? hslToHex(cfg.bgHue, 14, 12) : hslToHex(cfg.bgHue, 12, 92));
+
+      const strength = (cfg.mutedStrength || 65) / 100;
+      const textSecondary = mixHexColors(textPrimary, bgElevated, strength);
+      const textMuted = mixHexColors(textPrimary, bgElevated, Math.max(0.28, strength - 0.22));
+
+      const accentRgb = hexToRgb(cfg.accentHex);
+      const accentSoft = `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, ${isLight ? 0.14 : 0.22})`;
+
+      const root = document.documentElement;
+      root.style.setProperty('--bg-app', bgApp);
+      root.style.setProperty('--bg-surface', bgSurface);
+      root.style.setProperty('--bg-elevated', bgElevated);
+      root.style.setProperty('--bg-muted', bgMuted);
+      root.style.setProperty('--border-subtle', borderSubtle);
+      root.style.setProperty('--border-strong', borderStrong);
+      root.style.setProperty('--grid-dot', gridDot);
+      root.style.setProperty('--text-primary', textPrimary);
+      root.style.setProperty('--text-secondary', textSecondary);
+      root.style.setProperty('--text-muted', textMuted);
+      root.style.setProperty('--accent-primary', cfg.accentHex);
+      root.style.setProperty('--accent-soft', accentSoft);
+      root.style.setProperty('--edge-leads', cfg.accentHex);
+
+      const swatch = document.getElementById('color-swatch-preview');
+      if (swatch) swatch.style.backgroundColor = cfg.accentHex;
+
+      document.getElementById('slider-bg-hue').value = cfg.bgHue;
+      document.getElementById('slider-bg-sat').value = cfg.bgSat;
+      document.getElementById('slider-bg-light').value = cfg.bgLight;
+      document.getElementById('val-bg-hue').textContent = `${cfg.bgHue}°`;
+      document.getElementById('val-bg-sat').textContent = `${cfg.bgSat}%`;
+      document.getElementById('val-bg-light').textContent = `${cfg.bgLight}%`;
+      document.getElementById('bg-hsl-readout').textContent = `H ${cfg.bgHue}° · S ${cfg.bgSat}% · L ${cfg.bgLight}%`;
+
+      document.getElementById('slider-bg-sat').style.background =
+        `linear-gradient(to right, ${hslToHex(cfg.bgHue, 0, cfg.bgLight)}, ${hslToHex(cfg.bgHue, 65, cfg.bgLight)})`;
+      document.getElementById('slider-bg-light').style.background =
+        `linear-gradient(to right, ${hslToHex(cfg.bgHue, cfg.bgSat, 6)}, ${hslToHex(cfg.bgHue, cfg.bgSat, 50)}, ${hslToHex(cfg.bgHue, cfg.bgSat, 97)})`;
+
+      document.getElementById('picker-accent-color').value = cfg.accentHex;
+      document.getElementById('slider-accent-hue').value = cfg.accentHue;
+      document.getElementById('val-accent-hue').textContent = `${cfg.accentHue}°`;
+
+      document.getElementById('picker-text-color').value = textPrimary;
+      document.getElementById('slider-muted-strength').value = cfg.mutedStrength || 65;
+      document.getElementById('val-muted-strength').textContent = `${cfg.mutedStrength || 65}%`;
+
+      const ratio = getWcagContrastRatio(textPrimary, bgElevated);
+      const badge = document.getElementById('wcag-contrast-badge');
+      if (ratio >= 7) {
+        badge.textContent = `Contrast ${ratio.toFixed(1)}:1 (AAA)`;
+        badge.className = "px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-500";
+      } else if (ratio >= 4.5) {
+        badge.textContent = `Contrast ${ratio.toFixed(1)}:1 (AA)`;
+        badge.className = "px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/15 text-sky-400";
+      } else {
+        badge.textContent = `Low Contrast ${ratio.toFixed(1)}:1`;
+        badge.className = "px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/20 text-amber-400";
+      }
+
+      if (shouldSave) scheduleAutoSave();
+    }
+
+    function syncViewportMetrics() {
+      const vv = window.visualViewport;
+      const height = vv ? vv.height : window.innerHeight;
+      const width = vv ? vv.width : window.innerWidth;
+      document.documentElement.style.setProperty('--app-height', `${Math.round(height)}px`);
+      document.documentElement.style.setProperty('--app-width', `${Math.round(width)}px`);
+    }
+
+    async function init() {
+      syncViewportMetrics();
+      await loadProjectFromStorage();
+      document.getElementById('project-title-input').value = state.title || "Untitled Manuscript";
+      document.getElementById('filename-template-input').value = state.filenameTemplate || "storyweaver-{{title}}-{{date}}";
+      setPortraitDrawerHeightPct(state.portraitDrawerPct || 56, false);
+      updateFilenameTemplatePreview();
+      applyThemeConfig(false);
+
+      bindEvents();
+      applyResponsiveDrawerDefaults();
+      applyViewportTransform();
+      renderAll();
+
+      if (state.nodes.length > 0 && !isPortraitNarrowLayout()) {
+        selectNode(state.nodes[0].id);
+      } else {
+        updateEditorDrawer();
+      }
+      updateAuditBadge();
+    }
+
+    function applyResponsiveDrawerDefaults() {
+      if (isPortraitNarrowLayout()) {
+        if (editorViewMode === 'split') setEditorViewMode('write');
+        isDrawerOpen = Boolean(selectedNodeId);
+        editorDrawer.classList.toggle('hidden', !isDrawerOpen);
+      } else {
+        isDrawerOpen = true;
+        editorDrawer.classList.remove('hidden');
+        if (editorViewMode === 'write' && window.innerWidth >= 768) {
+          setEditorViewMode('split');
+        }
+      }
+    }
+
+    function isFullscreenActive() {
+      return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+    }
+
+    function updateFullscreenButtonUI() {
+      const active = isFullscreenActive();
+      document.getElementById('icon-fs-enter').classList.toggle('hidden', active);
+      document.getElementById('icon-fs-exit').classList.toggle('hidden', !active);
+    }
+
+    async function toggleFullscreenMode() {
+      try {
+        if (isFullscreenActive()) {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
+          return;
+        }
+        const rootEl = document.documentElement;
+        if (rootEl.requestFullscreen) {
+          await rootEl.requestFullscreen({ navigationUI: 'hide' });
+        } else if (rootEl.webkitRequestFullscreen) {
+          await rootEl.webkitRequestFullscreen();
+        } else {
+          document.getElementById('fullscreen-guide-modal').classList.remove('hidden');
+        }
+      } catch (err) {
+        document.getElementById('fullscreen-guide-modal').classList.remove('hidden');
+      }
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast-banner');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
+    }
+
+    function showConfirm(title, message, onConfirm) {
+      const modal = document.getElementById('confirm-modal');
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      modal.classList.remove('hidden');
+
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        okBtn.onclick = null;
+        cancelBtn.onclick = null;
+      };
+      const okBtn = document.getElementById('btn-confirm-ok');
+      const cancelBtn = document.getElementById('btn-confirm-cancel');
+      okBtn.onclick = () => { cleanup(); onConfirm(); };
+      cancelBtn.onclick = cleanup;
+    }
+
+    function applyViewportTransform() {
+      const { x, y, zoom } = state.viewport;
+      canvasWorld.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
+      canvasViewport.style.backgroundPosition = `${x}px ${y}px`;
+      canvasViewport.style.backgroundSize = `${24 * zoom}px ${24 * zoom}px`;
+      document.getElementById('zoom-level-text').textContent = `${Math.round(zoom * 100)}%`;
+    }
+
+    function panToNode(nodeId) {
+      const node = state.nodes.find(n => n.id === nodeId);
+      if (!node) return;
+      const vpRect = canvasViewport.getBoundingClientRect();
+      const vpW = isSimulatedLandscape ? vpRect.height : vpRect.width;
+      const vpH = isSimulatedLandscape ? vpRect.width : vpRect.height;
+      const cardW = isPortraitNarrowLayout() ? 214 : 248;
+      state.viewport.x = vpW / 2 - (node.x + cardW / 2) * state.viewport.zoom;
+      state.viewport.y = vpH / 2 - (node.y + 65) * state.viewport.zoom;
+      applyViewportTransform();
+      scheduleAutoSave();
+    }
+
+    function createNode(x, y, overrides = {}) {
+      const id = 'n_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      const maxDay = state.nodes.reduce((max, n) => Math.max(max, Number(n.day) || 1), 1);
+      const newNode = {
+        id,
+        title: overrides.title || `Scene ${state.nodes.length + 1}`,
+        type: overrides.type || 'Scene',
+        pov: overrides.pov || '',
+        day: overrides.day !== undefined ? overrides.day : maxDay,
+        status: overrides.status || 'Idea',
+        x: Math.round(x),
+        y: Math.round(y),
+        content: overrides.content || ''
+      };
+      state.nodes.push(newNode);
+      renderAll();
+      selectNode(id);
+      scheduleAutoSave();
+      return newNode;
+    }
+
+    function deleteNode(nodeId) {
+      state.nodes = state.nodes.filter(n => n.id !== nodeId);
+      state.edges = state.edges.filter(e => e.from !== nodeId && e.to !== nodeId);
+      if (selectedNodeId === nodeId) {
+        selectedNodeId = isPortraitNarrowLayout() ? null : (state.nodes[0]?.id || null);
+      }
+      renderAll();
+      updateEditorDrawer();
+      scheduleAutoSave();
+      showToast("Node deleted");
+    }
+
+    function createEdge(fromId, toId, type = 'leads', label = '') {
+      if (fromId === toId) return;
+      if (state.edges.some(e => e.from === fromId && e.to === toId)) {
+        showToast("Nodes are already linked");
+        return;
+      }
+      const defaultLabels = { leads: 'Leads to', reveals: 'Reveals to', blocks: 'Blocks', parallel: 'Parallel' };
+      state.edges.push({
+        id: 'e_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        from: fromId,
+        to: toId,
+        type,
+        label: label || defaultLabels[type] || 'Leads to'
+      });
+      renderEdges();
+      updateEditorConnectionsBar();
+      scheduleAutoSave();
+    }
+
+    function getFilteredNodeIds() {
+      const search = document.getElementById('filter-search').value.trim().toLowerCase();
+      const pov = document.getElementById('filter-pov').value;
+      const dayVal = document.getElementById('filter-day').value;
+
+      const isFiltering = search !== '' || pov !== 'ALL' || dayVal !== 'ALL';
+      document.getElementById('btn-clear-filters').classList.toggle('hidden', !isFiltering);
+      if (!isFiltering) return null;
+
+      const matched = new Set();
+      state.nodes.forEach(n => {
+        const matchSearch = !search || n.title.toLowerCase().includes(search) || (n.content && n.content.toLowerCase().includes(search));
+        const matchPov = pov === 'ALL' || (n.pov || 'Unassigned') === pov;
+        const matchDay = dayVal === 'ALL' || String(n.day ?? 1) === dayVal;
+        if (matchSearch && matchPov && matchDay) matched.add(n.id);
+      });
+      return matched;
+    }
+
+    function refreshFilterDropdowns() {
+      const povSelect = document.getElementById('filter-pov');
+      const daySelect = document.getElementById('filter-day');
+      const datalist = document.getElementById('pov-suggestions');
+
+      const curPov = povSelect.value;
+      const curDay = daySelect.value;
+
+      const povs = Array.from(new Set(state.nodes.map(n => (n.pov || '').trim()).filter(Boolean))).sort();
+      povSelect.innerHTML = `<option value="ALL">All POVs (${povs.length})</option>` +
+        povs.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
+      if (povs.includes(curPov)) povSelect.value = curPov;
+      datalist.innerHTML = povs.map(p => `<option value="${escapeHtml(p)}">`).join('');
+
+      const days = Array.from(new Set(state.nodes.map(n => String(n.day ?? 1)))).sort((a, b) => Number(a) - Number(b));
+      daySelect.innerHTML = `<option value="ALL">All Days</option>` +
+        days.map(d => `<option value="${escapeHtml(d)}">Day ${escapeHtml(d)}</option>`).join('');
+      if (days.includes(curDay)) daySelect.value = curDay;
+    }
+
+    function renderAll() {
+      refreshFilterDropdowns();
+      renderNodes();
+      renderEdges();
+      updateTotalWordCount();
+    }
+
+    function renderNodes() {
+      const matchedIds = getFilteredNodeIds();
+      nodesLayer.innerHTML = '';
+
+      const typeBadgeColors = {
+        Scene: 'background: var(--accent-soft); color: var(--accent-primary);',
+        Clue: 'background: rgba(14, 116, 144, 0.16); color: var(--edge-reveals);',
+        Character: 'background: rgba(124, 58, 237, 0.16); color: #8B5CF6;',
+        World: 'background: rgba(180, 83, 9, 0.16); color: var(--edge-parallel);'
+      };
+
+      const statusDots = {
+        Idea: '#9CA3AF',
+        Drafting: '#F59E0B',
+        Revised: '#0EA5E9',
+        Locked: '#10B981'
+      };
+
+      state.nodes.forEach(node => {
+        const el = document.createElement('div');
+        const isSelected = node.id === selectedNodeId;
+        const isDimmed = matchedIds !== null && !matchedIds.has(node.id);
+        el.className = `story-node p-3 ${isSelected ? 'selected' : ''} ${isDimmed ? 'dimmed' : ''}`;
+        el.style.left = `${node.x}px`;
+        el.style.top = `${node.y}px`;
+        el.dataset.nodeId = node.id;
+
+        const words = countWords(node.content);
+        const excerpt = (node.content || '').replace(/[#>*_`\[\]]/g, '').trim().slice(0, 74);
+
+        el.innerHTML = `
+          <div class="port-handle port-in absolute -left-[8px] top-1/2 -translate-y-1/2" title="Drop link here"></div>
+          <div class="port-handle port-out absolute -right-[8px] top-1/2 -translate-y-1/2" title="Drag to connect to another beat"></div>
+
+          <div class="flex items-center justify-between gap-1.5 mb-1.5">
+            <span class="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded" style="${typeBadgeColors[node.type] || typeBadgeColors.Scene}">
+              ${escapeHtml(node.type)}
+            </span>
+            <div class="flex items-center gap-1.5 text-[10px] font-mono-code" style="color: var(--text-muted);">
+              <span>Day ${node.day ?? 1}</span>
+              <span class="w-2 h-2 rounded-full inline-block" style="background: ${statusDots[node.status] || '#9CA3AF'};" title="Status: ${escapeHtml(node.status)}"></span>
+            </div>
+          </div>
+
+          <div class="font-semibold text-xs sm:text-[13px] leading-snug mb-1 line-clamp-2" style="color: var(--text-primary);">
+            ${escapeHtml(node.title || 'Untitled Beat')}
+          </div>
+
+          <p class="text-[11px] leading-relaxed line-clamp-2 mb-2 min-h-[28px]" style="color: var(--text-secondary);">
+            ${escapeHtml(excerpt || 'Empty draft — tap to write...')}
+          </p>
+
+          <div class="flex items-center justify-between pt-1.5 text-[10px]" style="border-top: 1px solid var(--border-subtle); color: var(--text-muted);">
+            <span class="font-medium truncate max-w-[130px]" style="color: var(--text-primary);">
+              ${node.pov ? 'POV: ' + escapeHtml(node.pov) : 'No POV'}
+            </span>
+            <span>${words}w</span>
+          </div>
+        `;
+
+        el.addEventListener('pointerdown', (e) => {
+          if (e.target.classList.contains('port-out')) {
+            e.stopPropagation();
+            startConnecting(node.id, e);
+            return;
+          }
+          if (e.target.classList.contains('port-in')) {
+            e.stopPropagation();
+            return;
+          }
+          e.stopPropagation();
+          selectNode(node.id);
+          const worldPt = screenToWorld(e.clientX, e.clientY);
+          draggingNode = node;
+          dragOffset = { x: worldPt.x - node.x, y: worldPt.y - node.y };
+          el.setPointerCapture(e.pointerId);
+        });
+
+        el.addEventListener('pointermove', (e) => {
+          if (draggingNode && draggingNode.id === node.id) {
+            const worldPt = screenToWorld(e.clientX, e.clientY);
+            node.x = Math.round(worldPt.x - dragOffset.x);
+            node.y = Math.round(worldPt.y - dragOffset.y);
+            el.style.left = `${node.x}px`;
+            el.style.top = `${node.y}px`;
+            renderEdges();
+          }
+        });
+
+        el.addEventListener('pointerup', () => {
+          if (draggingNode && draggingNode.id === node.id) {
+            draggingNode = null;
+            scheduleAutoSave();
+          }
+        });
+
+        nodesLayer.appendChild(el);
+      });
+    }
+
+    function getCurrentCardWidth() {
+      if (isSimulatedLandscape) return 218;
+      if (isPortraitNarrowLayout()) return 214;
+      if (window.innerWidth >= 1440) return 268;
+      return 248;
+    }
+
+    function renderEdges() {
+      const matchedIds = getFilteredNodeIds();
+      edgesLayer.innerHTML = '';
+
+      const nodeMap = new Map(state.nodes.map(n => [n.id, n]));
+      const edgeStyles = {
+        leads: { color: 'var(--edge-leads)', dash: 'none', marker: 'url(#arrow-leads)' },
+        reveals: { color: 'var(--edge-reveals)', dash: '6,4', marker: 'url(#arrow-reveals)' },
+        blocks: { color: 'var(--edge-blocks)', dash: '6,4', marker: 'url(#arrow-blocks)' },
+        parallel: { color: 'var(--edge-parallel)', dash: '2,5', marker: 'url(#arrow-parallel)' }
+      };
+
+      const cardW = getCurrentCardWidth();
+      const cardH = 128;
+
+      state.edges.forEach(edge => {
+        const fromNode = nodeMap.get(edge.from);
+        const toNode = nodeMap.get(edge.to);
+        if (!fromNode || !toNode) return;
+
+        const x1 = fromNode.x + cardW;
+        const y1 = fromNode.y + cardH / 2;
+        const x2 = toNode.x;
+        const y2 = toNode.y + cardH / 2;
+
+        const dx = Math.max(Math.abs(x2 - x1) * 0.5, 55);
+        const pathData = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+        const style = edgeStyles[edge.type] || edgeStyles.leads;
+        const isDimmed = matchedIds !== null && (!matchedIds.has(edge.from) && !matchedIds.has(edge.to));
+
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('class', `edge-group ${isDimmed ? 'dimmed' : ''}`);
+
+        const hitPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        hitPath.setAttribute('d', pathData);
+        hitPath.setAttribute('class', 'edge-hit-area');
+
+        const visiblePath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        visiblePath.setAttribute('d', pathData);
+        visiblePath.setAttribute('class', 'edge-path');
+        visiblePath.setAttribute('stroke', style.color);
+        if (style.dash !== 'none') visiblePath.setAttribute('stroke-dasharray', style.dash);
+        visiblePath.setAttribute('marker-end', style.marker);
+
+        g.appendChild(hitPath);
+        g.appendChild(visiblePath);
+
+        const midX = (x1 + x2) / 2;
+        const midY = (y1 + y2) / 2;
+        const fo = document.createElementNS('http://www.w3.org/2000/svg', 'foreignObject');
+        fo.setAttribute('x', midX - 65);
+        fo.setAttribute('y', midY - 12);
+        fo.setAttribute('width', '130');
+        fo.setAttribute('height', '24');
+        fo.innerHTML = `
+          <div xmlns="http://www.w3.org/1999/xhtml" class="w-full h-full flex items-center justify-center">
+            <span style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle); color: ${style.color};"
+              class="edge-label-pill px-2 py-0.5 rounded-full text-[10px] font-medium shadow-sm truncate max-w-[126px]">
+              ${escapeHtml(edge.label || edge.type)}
+            </span>
+          </div>
+        `;
+        g.appendChild(fo);
+
+        g.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openEdgeModal(edge.id);
+        });
+
+        edgesLayer.appendChild(g);
+      });
+    }
+
+    function startConnecting(fromNodeId, e) {
+      connectingFromNodeId = fromNodeId;
+      tempConnectionLine.classList.remove('hidden');
+      updateTempConnectionLine(e.clientX, e.clientY);
+    }
+
+    function updateTempConnectionLine(clientX, clientY) {
+      const fromNode = state.nodes.find(n => n.id === connectingFromNodeId);
+      if (!fromNode) return;
+      const target = screenToWorld(clientX, clientY);
+      const cardW = getCurrentCardWidth();
+      const x1 = fromNode.x + cardW;
+      const y1 = fromNode.y + 64;
+      const dx = Math.max(Math.abs(target.x - x1) * 0.45, 40);
+      tempConnectionLine.setAttribute('d', `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${target.x - dx} ${target.y}, ${target.x} ${target.y}`);
+    }
+
+    function selectNode(nodeId) {
+      selectedNodeId = nodeId;
+      if (!isDrawerOpen) {
+        isDrawerOpen = true;
+        editorDrawer.classList.remove('hidden');
+      }
+      renderNodes();
+      updateEditorDrawer();
+    }
+
+    function updateEditorDrawer() {
+      const emptyEl = document.getElementById('drawer-empty-state');
+      const activeEl = document.getElementById('drawer-active-editor');
+      const node = state.nodes.find(n => n.id === selectedNodeId);
+
+      if (!node) {
+        emptyEl.classList.remove('hidden');
+        activeEl.classList.add('hidden');
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      activeEl.classList.remove('hidden');
+
+      document.getElementById('node-title-input').value = node.title || '';
+      document.getElementById('node-type-select').value = node.type || 'Scene';
+      document.getElementById('node-pov-input').value = node.pov || '';
+      document.getElementById('node-day-input').value = node.day ?? 1;
+      document.getElementById('node-status-select').value = node.status || 'Idea';
+      document.getElementById('markdown-textarea').value = node.content || '';
+
+      updateEditorConnectionsBar();
+      updateMarkdownStatsAndPreview();
+    }
+
+    function updateEditorConnectionsBar() {
+      const bar = document.getElementById('node-connections-bar');
+      if (!selectedNodeId) return;
+      const nodeMap = new Map(state.nodes.map(n => [n.id, n]));
+      const incoming = state.edges.filter(e => e.to === selectedNodeId);
+      const outgoing = state.edges.filter(e => e.from === selectedNodeId);
+
+      if (incoming.length === 0 && outgoing.length === 0) {
+        bar.innerHTML = `<span style="color: var(--text-muted);">No links yet — drag the right port dot on the graph to connect beats.</span>`;
+        return;
+      }
+
+      let html = '';
+      incoming.forEach(e => {
+        const src = nodeMap.get(e.from);
+        if (!src) return;
+        html += `<button type="button" data-jump-node="${src.id}"
+          style="background-color: var(--bg-app); border: 1px solid var(--border-subtle); color: var(--text-secondary);"
+          class="px-2 py-0.5 rounded-md truncate max-w-[165px]" title="Incoming: ${escapeHtml(e.label)}">
+          ← ${escapeHtml(src.title)}
+        </button>`;
+      });
+      outgoing.forEach(e => {
+        const dst = nodeMap.get(e.to);
+        if (!dst) return;
+        html += `<button type="button" data-jump-node="${dst.id}"
+          style="background-color: var(--accent-soft); color: var(--accent-primary);"
+          class="px-2 py-0.5 rounded-md truncate max-w-[165px]" title="Outgoing: ${escapeHtml(e.label)}">
+          → ${escapeHtml(dst.title)}
+        </button>`;
+      });
+
+      bar.innerHTML = html;
+      bar.querySelectorAll('[data-jump-node]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const targetId = btn.getAttribute('data-jump-node');
+          selectNode(targetId);
+          panToNode(targetId);
+        });
+      });
+    }
+
+    function parseMarkdownToHtml(mdText) {
+      if (!mdText.trim()) {
+        return `<p style="color: var(--text-muted); font-style: italic;">Nothing drafted yet. Start typing in the editor...</p>`;
+      }
+
+      const titleToNodeMap = new Map(state.nodes.map(n => [n.title.trim().toLowerCase(), n]));
+      let html = escapeHtml(mdText);
+
+      html = html.replace(/^(?:---|\*\*\*)\s*$/gm, '<hr />');
+      html = html.replace(/^###\s+(.+)$/gm, '<h3>$1</h3>');
+      html = html.replace(/^##\s+(.+)$/gm, '<h2>$1</h2>');
+      html = html.replace(/^#\s+(.+)$/gm, '<h1>$1</h1>');
+      html = html.replace(/^&gt;\s+(.+)$/gm, '<blockquote>$1</blockquote>');
+      html = html.replace(/^\*\s+(.+)$/gm, '<li>$1</li>');
+      html = html.replace(/^-\s+(.+)$/gm, '<li>$1</li>');
+      html = html.replace(/(<li>.*<\/li>\n?)+/g, match => `<ul>${match}</ul>`);
+      html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+      html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
+      html = html.replace(/`(.+?)`/g, '<code>$1</code>');
+
+      html = html.replace(/\[\[([^\]]+)\]\]/g, (_, rawTitle) => {
+        const lookup = rawTitle.trim().toLowerCase();
+        const targetNode = titleToNodeMap.get(lookup);
+        if (targetNode) {
+          return `<button type="button" class="wiki-link-chip" data-wikilink-id="${targetNode.id}" title="Jump to node: ${escapeHtml(targetNode.title)}">↗ ${escapeHtml(targetNode.title)}</button>`;
+        }
+        return `<span class="wiki-link-chip wiki-link-missing" title="No node found with this exact title">? ${escapeHtml(rawTitle)}</span>`;
+      });
+
+      const blocks = html.split(/\n{2,}/);
+      return blocks.map(block => {
+        const trimmed = block.trim();
+        if (!trimmed) return '';
+        if (/^<(h1|h2|h3|ul|blockquote|hr)/.test(trimmed)) return trimmed;
+        return `<p>${trimmed.replace(/\n/g, '<br />')}</p>`;
+      }).join('\n');
+    }
+
+    function updateMarkdownStatsAndPreview() {
+      const textarea = document.getElementById('markdown-textarea');
+      const preview = document.getElementById('markdown-preview-pane');
+      const text = textarea.value || '';
+
+      const words = countWords(text);
+      const mins = Math.max(1, Math.round(words / 225));
+      document.getElementById('node-word-count').textContent = `${words} word${words === 1 ? '' : 's'}`;
+      document.getElementById('node-read-time').textContent = words === 0 ? '0 min read' : `~${mins} min read`;
+
+      if (editorViewMode !== 'write') {
+        preview.innerHTML = parseMarkdownToHtml(text);
+        preview.querySelectorAll('[data-wikilink-id]').forEach(chip => {
+          chip.addEventListener('click', () => {
+            const id = chip.getAttribute('data-wikilink-id');
+            selectNode(id);
+            panToNode(id);
+          });
+        });
+      }
+    }
+
+    function setEditorViewMode(mode) {
+      editorViewMode = mode;
+      const container = document.getElementById('editor-body-container');
+      const textarea = document.getElementById('markdown-textarea');
+      const preview = document.getElementById('markdown-preview-pane');
+
+      document.querySelectorAll('.view-mode-btn').forEach(btn => {
+        const active = btn.getAttribute('data-view-mode') === mode;
+        btn.style.backgroundColor = active ? 'var(--accent-primary)' : 'transparent';
+        btn.style.color = active ? '#FFFFFF' : 'var(--text-secondary)';
+      });
+
+      container.classList.toggle('split-active', mode === 'split');
+
+      if (mode === 'write') {
+        textarea.classList.remove('hidden');
+        preview.classList.add('hidden');
+      } else if (mode === 'preview') {
+        textarea.classList.add('hidden');
+        preview.classList.remove('hidden');
+        preview.style.borderLeft = 'none';
+      } else {
+        textarea.classList.remove('hidden');
+        preview.classList.remove('hidden');
+        preview.style.borderLeft = '1px solid var(--border-subtle)';
+      }
+      updateMarkdownStatsAndPreview();
+    }
+
+    function applyMarkdownFormatting(action) {
+      const ta = document.getElementById('markdown-textarea');
+      const start = ta.selectionStart;
+      const end = ta.selectionEnd;
+      const selected = ta.value.slice(start, end);
+      let replacement = '';
+
+      switch (action) {
+        case 'bold': replacement = `**${selected || 'bold text'}**`; break;
+        case 'italic': replacement = `*${selected || 'italic text'}*`; break;
+        case 'h2': replacement = `\n## ${selected || 'Section Heading'}\n`; break;
+        case 'quote': replacement = `\n> ${selected || 'Quoted line or thought'}\n`; break;
+        case 'hr': replacement = `\n\n---\n\n`; break;
+      }
+
+      ta.setRangeText(replacement, start, end, 'end');
+      ta.focus();
+      ta.dispatchEvent(new Event('input'));
+    }
+
+    function openEdgeModal(edgeId) {
+      const edge = state.edges.find(e => e.id === edgeId);
+      if (!edge) return;
+      editingEdgeId = edgeId;
+      const fromNode = state.nodes.find(n => n.id === edge.from);
+      const toNode = state.nodes.find(n => n.id === edge.to);
+
+      document.getElementById('edge-modal-from').textContent = fromNode ? fromNode.title : 'Unknown';
+      document.getElementById('edge-modal-to').textContent = toNode ? toNode.title : 'Unknown';
+      document.getElementById('edge-type-select').value = edge.type;
+      document.getElementById('edge-custom-label').value = edge.label || '';
+      document.getElementById('edge-modal').classList.remove('hidden');
+    }
+
+    function runContinuityAudit() {
+      const issues = [];
+      const nodeMap = new Map(state.nodes.map(n => [n.id, n]));
+      const connectedNodeIds = new Set();
+
+      state.edges.forEach(e => {
+        connectedNodeIds.add(e.from);
+        connectedNodeIds.add(e.to);
+        const src = nodeMap.get(e.from);
+        const dst = nodeMap.get(e.to);
+        if (!src || !dst) return;
+
+        if (e.type === 'leads' && Number(src.day) > Number(dst.day)) {
+          issues.push({
+            severity: 'error',
+            nodeId: src.id,
+            title: `Timeline Paradox: "${src.title}" → "${dst.title}"`,
+            detail: `Day ${src.day} leads forward into Day ${dst.day}. Check sequence order or timeline numbers.`
+          });
+        }
+        if (e.type === 'blocks') {
+          issues.push({
+            severity: 'warn',
+            nodeId: dst.id,
+            title: `Active Obstacle / Contradiction on "${dst.title}"`,
+            detail: `"${src.title}" blocks or conflicts with this beat (${escapeHtml(e.label)}). Verify resolution.`
+          });
+        }
+      });
+
+      state.nodes.forEach(n => {
+        if (!connectedNodeIds.has(n.id) && state.nodes.length > 1) {
+          issues.push({
+            severity: 'info',
+            nodeId: n.id,
+            title: `Orphaned Beat: "${n.title}"`,
+            detail: `This ${n.type} node has no incoming or outgoing links on the story graph.`
+          });
+        }
+        if (n.type === 'Clue' && !state.edges.some(e => e.from === n.id && e.type === 'reveals')) {
+          issues.push({
+            severity: 'warn',
+            nodeId: n.id,
+            title: `Unconnected Clue Payoff: "${n.title}"`,
+            detail: `This Clue/Secret does not have an outgoing "Reveals to" link showing which scene uncovers it.`
+          });
+        }
+      });
+
+      return issues;
+    }
+
+    function updateAuditBadge() {
+      document.getElementById('audit-badge-count').textContent = runContinuityAudit().length;
+    }
+
+    function openContinuityAuditModal() {
+      const issues = runContinuityAudit();
+      const list = document.getElementById('audit-results-list');
+
+      if (issues.length === 0) {
+        list.innerHTML = `
+          <div class="p-6 text-center rounded-xl" style="background-color: var(--accent-soft); color: var(--accent-primary);">
+            <div class="font-bold text-sm mb-1">Clean Continuity!</div>
+            <p class="text-xs opacity-90">No timeline paradoxes, orphaned beats, or unlinked clues detected.</p>
+          </div>`;
+      } else {
+        list.innerHTML = issues.map(item => {
+          const badge = item.severity === 'error'
+            ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-500/15 text-red-500">PARADOX</span>`
+            : item.severity === 'warn'
+            ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-500">CHECK</span>`
+            : `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-500/15 text-sky-400">ORPHAN</span>`;
+
+          return `
+            <div style="background-color: var(--bg-app); border: 1px solid var(--border-subtle);" class="p-3 rounded-xl flex items-start justify-between gap-3">
+              <div class="space-y-1">
+                <div class="flex items-center gap-2">${badge}<span class="font-semibold">${escapeHtml(item.title)}</span></div>
+                <p style="color: var(--text-secondary);">${item.detail}</p>
+              </div>
+              <button type="button" data-audit-jump="${item.nodeId}"
+                style="background-color: var(--bg-elevated); border: 1px solid var(--border-subtle);"
+                class="px-2.5 py-1 rounded-lg text-[11px] font-medium shrink-0">
+                Inspect
+              </button>
+            </div>`;
+        }).join('');
+
+        list.querySelectorAll('[data-audit-jump]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-audit-jump');
+            document.getElementById('audit-modal').classList.add('hidden');
+            selectNode(id);
+            panToNode(id);
+          });
+        });
+      }
+      document.getElementById('audit-modal').classList.remove('hidden');
+    }
+
+    function generateCompiledMarkdown() {
+      const includeMeta = document.getElementById('compile-include-meta').checked;
+      const scenesOnly = document.getElementById('compile-scenes-only').checked;
+
+      const candidates = state.nodes.filter(n => !scenesOnly || n.type === 'Scene');
+      const candidateIds = new Set(candidates.map(n => n.id));
+      const inDegree = new Map();
+      const adj = new Map();
+
+      candidates.forEach(n => { inDegree.set(n.id, 0); adj.set(n.id, []); });
+      state.edges.forEach(e => {
+        if (e.type === 'leads' && candidateIds.has(e.from) && candidateIds.has(e.to)) {
+          adj.get(e.from).push(e.to);
+          inDegree.set(e.to, inDegree.get(e.to) + 1);
+        }
+      });
+
+      const ready = candidates
+        .filter(n => inDegree.get(n.id) === 0)
+        .sort((a, b) => (Number(a.day) || 0) - (Number(b.day) || 0));
+
+      const ordered = [];
+      const visited = new Set();
+
+      while (ready.length > 0) {
+        ready.sort((a, b) => (Number(a.day) || 0) - (Number(b.day) || 0));
+        const curr = ready.shift();
+        if (visited.has(curr.id)) continue;
+        visited.add(curr.id);
+        ordered.push(curr);
+
+        (adj.get(curr.id) || []).forEach(nextId => {
+          inDegree.set(nextId, inDegree.get(nextId) - 1);
+          if (inDegree.get(nextId) <= 0) {
+            const nextNode = candidates.find(n => n.id === nextId);
+            if (nextNode) ready.push(nextNode);
+          }
+        });
+      }
+
+      candidates
+        .filter(n => !visited.has(n.id))
+        .sort((a, b) => (Number(a.day) || 0) - (Number(b.day) || 0))
+        .forEach(n => ordered.push(n));
+
+      let md = `# ${state.title || 'Manuscript'}\n\n`;
+      ordered.forEach((node, idx) => {
+        if (idx > 0) md += `\n\n---\n\n`;
+        md += `# ${node.title}\n`;
+        if (includeMeta) {
+          const metaParts = [];
+          if (node.pov) metaParts.push(`POV: ${node.pov}`);
+          if (node.day !== undefined && node.day !== '') metaParts.push(`Day ${node.day}`);
+          if (node.status) metaParts.push(`Status: ${node.status}`);
+          if (metaParts.length) md += `*${metaParts.join(' • ')}*\n\n`;
+        } else {
+          md += `\n`;
+        }
+        md += (node.content || '').replace(/\[\[([^\]]+)\]\]/g, '$1').trim();
+      });
+
+      document.getElementById('compiled-markdown-output').value = md;
+      document.getElementById('compile-stats-label').textContent = `${ordered.length} sections • ${countWords(md).toLocaleString()} total words`;
+    }
+
+    function autoAlignTimeline() {
+      const sorted = [...state.nodes].sort((a, b) => (Number(a.day) || 0) - (Number(b.day) || 0));
+      const dayColumns = new Map();
+      sorted.forEach(n => {
+        const d = Number(n.day) || 1;
+        if (!dayColumns.has(d)) dayColumns.set(d, []);
+        dayColumns.get(d).push(n);
+      });
+
+      let colIdx = 0;
+      dayColumns.forEach(colNodes => {
+        colNodes.forEach((node, rowIdx) => {
+          node.x = 70 + colIdx * 310;
+          node.y = 90 + rowIdx * 185;
+        });
+        colIdx++;
+      });
+
+      state.viewport = { x: 40, y: 40, zoom: 0.9 };
+      applyViewportTransform();
+      renderAll();
+      scheduleAutoSave();
+      showToast("Arranged nodes chronologically by Timeline Day");
+    }
+
+    function countWords(text) {
+      if (!text) return 0;
+      const cleaned = text.trim();
+      return cleaned ? cleaned.split(/\s+/).length : 0;
+    }
+
+    function updateTotalWordCount() {
+      const total = state.nodes.reduce((sum, n) => sum + countWords(n.content), 0);
+      document.getElementById('total-words-badge').textContent = `${total.toLocaleString()} words`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function downloadTextFile(filename, content, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function applyImportedProjectWithTimestampCheck(importedRaw, sourceLabel) {
+      const normalized = normalizeProjectState(importedRaw);
+      const currentTs = state.updatedAt ? new Date(state.updatedAt).getTime() : 0;
+      const importedTs = importedRaw.updatedAt ? new Date(importedRaw.updatedAt).getTime() : 0;
+
+      const finishApply = async () => {
+        state = normalized;
+        document.getElementById('project-title-input').value = state.title;
+        document.getElementById('filename-template-input').value = state.filenameTemplate;
+        setPortraitDrawerHeightPct(state.portraitDrawerPct || 56, false);
+        updateFilenameTemplatePreview();
+        applyThemeConfig(false);
+        selectedNodeId = state.nodes[0]?.id || null;
+        applyViewportTransform();
+        renderAll();
+        updateEditorDrawer();
+        await saveProjectNow(false);
+        showToast(`Restored "${state.title}" from ${sourceLabel}`);
+      };
+
+      if (importedTs && currentTs && importedTs < currentTs && state.nodes.length > 0) {
+        showConfirm(
+          "Overwrite Newer Local Drafts?",
+          `This ${sourceLabel} snapshot is dated ${new Date(importedTs).toLocaleString()}, which is older than your current workspace (${new Date(currentTs).toLocaleString()}). Replace current work?`,
+          finishApply
+        );
+      } else {
+        finishApply();
+      }
+    }
+
+    function bindEvents() {
+      window.addEventListener('resize', () => {
+        syncViewportMetrics();
+        applyResponsiveDrawerDefaults();
+        renderEdges();
+      });
+
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', syncViewportMetrics);
+        window.visualViewport.addEventListener('scroll', syncViewportMetrics);
+      }
+
+      document.getElementById('btnRotateView').addEventListener('click', toggleRotatedLandscapeMode);
+
+      document.addEventListener('fullscreenchange', updateFullscreenButtonUI);
+      document.addEventListener('webkitfullscreenchange', updateFullscreenButtonUI);
+      document.getElementById('btn-fullscreen-toggle').addEventListener('click', toggleFullscreenMode);
+
+      document.getElementById('btn-close-fs-guide').addEventListener('click', () => document.getElementById('fullscreen-guide-modal').classList.add('hidden'));
+      document.getElementById('btn-done-fs-guide').addEventListener('click', () => document.getElementById('fullscreen-guide-modal').classList.add('hidden'));
+
+      document.getElementById('project-title-input').addEventListener('input', (e) => {
+        state.title = e.target.value;
+        updateFilenameTemplatePreview();
+        scheduleAutoSave();
+      });
+
+      document.getElementById('filename-template-input').addEventListener('input', (e) => {
+        state.filenameTemplate = e.target.value;
+        updateFilenameTemplatePreview();
+        scheduleAutoSave();
+      });
+
+      document.getElementById('btn-color-studio').addEventListener('click', () => {
+        applyThemeConfig(false);
+        document.getElementById('color-studio-modal').classList.remove('hidden');
+      });
+      document.getElementById('btn-close-color-studio').addEventListener('click', () => document.getElementById('color-studio-modal').classList.add('hidden'));
+      document.getElementById('btn-done-color-studio').addEventListener('click', () => document.getElementById('color-studio-modal').classList.add('hidden'));
+
+      document.querySelectorAll('[data-theme-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const presetKey = btn.getAttribute('data-theme-preset');
+          if (THEME_PRESETS[presetKey]) {
+            state.themeConfig = { ...THEME_PRESETS[presetKey] };
+            applyThemeConfig(true);
+            renderEdges();
+          }
+        });
+      });
+
+      document.getElementById('slider-bg-hue').addEventListener('input', (e) => {
+        state.themeConfig.bgHue = Number(e.target.value);
+        applyThemeConfig(true);
+      });
+      document.getElementById('slider-bg-sat').addEventListener('input', (e) => {
+        state.themeConfig.bgSat = Number(e.target.value);
+        applyThemeConfig(true);
+      });
+      document.getElementById('slider-bg-light').addEventListener('input', (e) => {
+        state.themeConfig.bgLight = Number(e.target.value);
+        applyThemeConfig(true);
+      });
+
+      document.getElementById('slider-accent-hue').addEventListener('input', (e) => {
+        const hue = Number(e.target.value);
+        state.themeConfig.accentHue = hue;
+        state.themeConfig.accentHex = hslToHex(hue, 52, state.themeConfig.bgLight >= 52 ? 32 : 52);
+        applyThemeConfig(true);
+        renderEdges();
+      });
+
+      document.getElementById('picker-accent-color').addEventListener('input', (e) => {
+        const hex = e.target.value.toUpperCase();
+        state.themeConfig.accentHex = hex;
+        state.themeConfig.accentHue = hexToHsl(hex).h;
+        applyThemeConfig(true);
+        renderEdges();
+      });
+
+      document.getElementById('picker-text-color').addEventListener('input', (e) => {
+        state.themeConfig.textMode = 'custom';
+        state.themeConfig.customTextHex = e.target.value.toUpperCase();
+        applyThemeConfig(true);
+      });
+
+      document.querySelectorAll('[data-text-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const val = btn.getAttribute('data-text-preset');
+          if (val === 'auto') {
+            state.themeConfig.textMode = 'auto';
+          } else {
+            state.themeConfig.textMode = 'custom';
+            state.themeConfig.customTextHex = val;
+          }
+          applyThemeConfig(true);
+        });
+      });
+
+      document.getElementById('slider-muted-strength').addEventListener('input', (e) => {
+        state.themeConfig.mutedStrength = Number(e.target.value);
+        applyThemeConfig(true);
+      });
+
+      document.getElementById('btn-reset-colors').addEventListener('click', () => {
+        state.themeConfig = { ...DEFAULT_THEME_CONFIG };
+        applyThemeConfig(true);
+        renderEdges();
+        showToast("Theme colors reset to default");
+      });
+
+      document.getElementById('btn-project-hub').addEventListener('click', () => {
+        updateStorageTelemetryUI();
+        updateFilenameTemplatePreview();
+        document.getElementById('project-hub-modal').classList.remove('hidden');
+      });
+      document.getElementById('btn-close-project-hub').addEventListener('click', () => document.getElementById('project-hub-modal').classList.add('hidden'));
+      document.getElementById('btn-done-project-hub').addEventListener('click', () => document.getElementById('project-hub-modal').classList.add('hidden'));
+
+      document.getElementById('hub-fullscreen-guide').addEventListener('click', () => {
+        document.getElementById('project-hub-modal').classList.add('hidden');
+        document.getElementById('fullscreen-guide-modal').classList.remove('hidden');
+      });
+
+      document.getElementById('btn-quick-encrypt').addEventListener('click', () => openPassphraseModal('encrypt'));
+      document.getElementById('hub-export-encrypted').addEventListener('click', () => {
+        document.getElementById('project-hub-modal').classList.add('hidden');
+        openPassphraseModal('encrypt');
+      });
+      document.getElementById('hub-import-encrypted').addEventListener('click', () => {
+        document.getElementById('file-import-encrypted-input').click();
+      });
+
+      document.getElementById('file-import-encrypted-input').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            if (parsed.format === 'storyweaver-encrypted-v1') {
+              document.getElementById('project-hub-modal').classList.add('hidden');
+              openPassphraseModal('decrypt', parsed);
+            } else if (Array.isArray(parsed.nodes)) {
+              document.getElementById('project-hub-modal').classList.add('hidden');
+              applyImportedProjectWithTimestampCheck(parsed, 'JSON backup');
+            } else {
+              showToast("Unrecognized encrypted snapshot file");
+            }
+          } catch (err) {
+            showToast("Could not read .swenc file");
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('btn-close-passphrase').addEventListener('click', () => document.getElementById('passphrase-modal').classList.add('hidden'));
+      document.getElementById('btn-cancel-passphrase').addEventListener('click', () => document.getElementById('passphrase-modal').classList.add('hidden'));
+
+      document.getElementById('btn-submit-passphrase').addEventListener('click', async () => {
+        const p1 = document.getElementById('passphrase-input').value;
+        const p2 = document.getElementById('passphrase-confirm-input').value;
+        const errEl = document.getElementById('passphrase-error');
+        const submitBtn = document.getElementById('btn-submit-passphrase');
+
+        if (!p1 || p1.length < 4) {
+          errEl.textContent = "Please enter a passphrase (at least 4 characters).";
+          errEl.classList.remove('hidden');
+          return;
+        }
+
+        if (passphraseModalMode === 'encrypt') {
+          if (p1 !== p2) {
+            errEl.textContent = "Passphrases do not match.";
+            errEl.classList.remove('hidden');
+            return;
+          }
+          try {
+            submitBtn.disabled = true;
+            submitBtn.textContent = "Encrypting...";
+            const envelope = await encryptProjectToEnvelope(state, p1);
+            const filename = resolveFilename('swenc');
+            downloadTextFile(filename, JSON.stringify(envelope), 'application/octet-stream');
+            document.getElementById('passphrase-modal').classList.add('hidden');
+            showToast(`Exported encrypted snapshot: ${filename}`);
+          } catch (err) {
+            errEl.textContent = err.message || "Encryption failed.";
+            errEl.classList.remove('hidden');
+          } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Encrypt & Download";
+          }
+        } else {
+          try {
+            submitBtn.disabled = true;
+            submitBtn.textContent = "Decrypting...";
+            const decryptedProject = await decryptEnvelopeToProject(pendingEncryptedEnvelope, p1);
+            document.getElementById('passphrase-modal').classList.add('hidden');
+            applyImportedProjectWithTimestampCheck(decryptedProject, 'encrypted .swenc snapshot');
+          } catch (err) {
+            errEl.textContent = "Incorrect passphrase or corrupted .swenc archive.";
+            errEl.classList.remove('hidden');
+          } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Decrypt & Restore";
+          }
+        }
+      });
+
+      document.getElementById('hub-export-json').addEventListener('click', () => {
+        const filename = resolveFilename('json');
+        downloadTextFile(filename, JSON.stringify(state, null, 2), 'application/json');
+        showToast(`Exported ${filename}`);
+      });
+
+      document.getElementById('hub-import-json').addEventListener('click', () => {
+        document.getElementById('file-import-input').click();
+      });
+
+      document.getElementById('file-import-input').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const imported = JSON.parse(ev.target.result);
+            if (!imported || !Array.isArray(imported.nodes)) throw new Error("Invalid format");
+            document.getElementById('project-hub-modal').classList.add('hidden');
+            applyImportedProjectWithTimestampCheck(imported, 'JSON snapshot');
+          } catch (err) {
+            showToast("Invalid StoryWeaver JSON file");
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('hub-load-sample').addEventListener('click', () => {
+        document.getElementById('project-hub-modal').classList.add('hidden');
+        showConfirm("Load Sample Mystery Story?", "Replace your current workspace with the sample multi-POV project?", async () => {
+          const keptTheme = { ...state.themeConfig };
+          const keptTemplate = state.filenameTemplate;
+          const keptPct = state.portraitDrawerPct;
+          state = createSampleProject();
+          state.themeConfig = keptTheme;
+          state.filenameTemplate = keptTemplate;
+          state.portraitDrawerPct = keptPct;
+          document.getElementById('project-title-input').value = state.title;
+          selectedNodeId = state.nodes[0].id;
+          applyViewportTransform();
+          renderAll();
+          updateEditorDrawer();
+          await saveProjectNow(false);
+          showToast("Sample story loaded");
+        });
+      });
+
+      document.getElementById('hub-clear-blank').addEventListener('click', () => {
+        document.getElementById('project-hub-modal').classList.add('hidden');
+        showConfirm("Clear to Blank Canvas?", "All current nodes and drafts in IndexedDB will be cleared.", async () => {
+          const keptTheme = { ...state.themeConfig };
+          const keptTemplate = state.filenameTemplate;
+          const keptPct = state.portraitDrawerPct;
+          state = {
+            title: "Untitled Manuscript",
+            updatedAt: new Date().toISOString(),
+            filenameTemplate: keptTemplate,
+            portraitDrawerPct: keptPct,
+            themeConfig: keptTheme,
+            viewport: { x: 80, y: 100, zoom: 1 },
+            nodes: [],
+            edges: []
+          };
+          document.getElementById('project-title-input').value = state.title;
+          selectedNodeId = null;
+          applyViewportTransform();
+          renderAll();
+          updateEditorDrawer();
+          await saveProjectNow(false);
+          showToast("Workspace cleared");
+        });
+      });
+
+      document.getElementById('btn-toggle-drawer').addEventListener('click', () => {
+        isDrawerOpen = !isDrawerOpen;
+        editorDrawer.classList.toggle('hidden', !isDrawerOpen);
+      });
+
+      document.getElementById('btn-mobile-open-editor').addEventListener('click', () => {
+        if (!selectedNodeId && state.nodes.length > 0) selectedNodeId = state.nodes[0].id;
+        isDrawerOpen = true;
+        editorDrawer.classList.remove('hidden');
+        updateEditorDrawer();
+      });
+
+      document.getElementById('btn-mobile-hide-drawer').addEventListener('click', (e) => {
+        e.stopPropagation();
+        isDrawerOpen = false;
+        editorDrawer.classList.add('hidden');
+      });
+
+      document.getElementById('btn-portrait-snap').addEventListener('click', (e) => {
+        e.stopPropagation();
+        cyclePortraitSnapHeight();
+      });
+
+      const portraitResizer = document.getElementById('portraitResizer');
+      portraitResizer.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button')) return;
+        e.preventDefault();
+        isResizingPortraitPane = true;
+        portraitResizer.classList.add('resizing');
+        editorDrawer.classList.add('resizing-active');
+        portraitResizer.setPointerCapture(e.pointerId);
+      });
+
+      portraitResizer.addEventListener('dblclick', (e) => {
+        if (!e.target.closest('button')) cyclePortraitSnapHeight();
+      });
+
+      const desktopResizer = document.getElementById('desktopResizer');
+      desktopResizer.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        isResizingDesktopPane = true;
+        editorDrawer.style.maxWidth = 'none';
+        desktopResizer.classList.add('resizing');
+        desktopResizer.setPointerCapture(e.pointerId);
+      });
+
+      document.getElementById('btn-focus-mode').addEventListener('click', () => {
+        isEditorExpanded = !isEditorExpanded;
+        if (isEditorExpanded) {
+          graphPane.classList.add('hidden');
+          desktopResizer.classList.add('hidden');
+          editorDrawer.style.width = '100%';
+          editorDrawer.style.maxWidth = '100%';
+          document.getElementById('btn-focus-mode').textContent = 'Show Graph';
+        } else {
+          graphPane.classList.remove('hidden');
+          if (!isPortraitNarrowLayout()) desktopResizer.classList.remove('hidden');
+          editorDrawer.style.width = '';
+          editorDrawer.style.maxWidth = '';
+          document.getElementById('btn-focus-mode').textContent = 'Expand';
+        }
+        renderEdges();
+      });
+
+      canvasViewport.addEventListener('pointerdown', (e) => {
+        const appPt = clientToAppCoords(e.clientX, e.clientY);
+        activePointers.set(e.pointerId, appPt);
+        if (activePointers.size === 2) {
+          isPanning = false;
+          draggingNode = null;
+          const pts = Array.from(activePointers.values());
+          pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          pinchStartZoom = state.viewport.zoom;
+          pinchMidpoint = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+          return;
+        }
+        if (e.target === canvasViewport || e.target === canvasWorld || e.target.id === 'edges-svg') {
+          isPanning = true;
+          canvasViewport.classList.add('panning');
+          panStart = { x: appPt.x - state.viewport.x, y: appPt.y - state.viewport.y };
+        }
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        const appPt = clientToAppCoords(e.clientX, e.clientY);
+
+        if (activePointers.has(e.pointerId)) {
+          activePointers.set(e.pointerId, appPt);
+        }
+
+        if (isResizingPortraitPane) {
+          const mainRect = workspaceMain.getBoundingClientRect();
+          const mainHeight = mainRect.height || window.innerHeight;
+          const desiredHeightPx = mainRect.bottom - e.clientY;
+          const clampedPx = Math.min(Math.max(desiredHeightPx, 140), mainHeight * 0.88);
+          const pct = (clampedPx / mainHeight) * 100;
+          setPortraitDrawerHeightPct(pct, false);
+          return;
+        }
+
+        if (isResizingDesktopPane) {
+          const mainRect = workspaceMain.getBoundingClientRect();
+          const containerW = isSimulatedLandscape ? mainRect.height : mainRect.width;
+          const containerRight = isSimulatedLandscape
+            ? (window.innerWidth - mainRect.top)
+            : mainRect.right;
+          const rawDrawerW = containerRight - appPt.x;
+          const minPaneW = Math.min(220, containerW * 0.15);
+          const maxDrawerW = Math.max(minPaneW, containerW - Math.min(180, containerW * 0.15));
+          const clampedW = Math.min(Math.max(rawDrawerW, minPaneW), maxDrawerW);
+          const pct = (clampedW / containerW) * 100;
+          editorDrawer.style.width = `${pct.toFixed(2)}%`;
+          editorDrawer.style.maxWidth = 'none';
+          return;
+        }
+
+        if (activePointers.size === 2 && pinchStartDist) {
+          const pts = Array.from(activePointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const nextZoom = Math.min(Math.max(pinchStartZoom * (dist / pinchStartDist), 0.35), 2.0);
+          const vpRect = canvasViewport.getBoundingClientRect();
+          const vpLocalLeft = isSimulatedLandscape ? vpRect.top : vpRect.left;
+          const vpLocalTop = isSimulatedLandscape ? (window.innerWidth - vpRect.right) : vpRect.top;
+          const mx = pinchMidpoint.x - vpLocalLeft;
+          const my = pinchMidpoint.y - vpLocalTop;
+          state.viewport.x = mx - (mx - state.viewport.x) * (nextZoom / state.viewport.zoom);
+          state.viewport.y = my - (my - state.viewport.y) * (nextZoom / state.viewport.zoom);
+          state.viewport.zoom = nextZoom;
+          applyViewportTransform();
+          return;
+        }
+
+        if (isPanning) {
+          state.viewport.x = appPt.x - panStart.x;
+          state.viewport.y = appPt.y - panStart.y;
+          applyViewportTransform();
+        }
+
+        if (connectingFromNodeId) {
+          updateTempConnectionLine(e.clientX, e.clientY);
+          document.querySelectorAll('.story-node').forEach(el => el.classList.remove('connect-target-hover'));
+          const targetCard = document.elementFromPoint(e.clientX, e.clientY)?.closest('.story-node');
+          if (targetCard && targetCard.dataset.nodeId !== connectingFromNodeId) {
+            targetCard.classList.add('connect-target-hover');
+          }
+        }
+      });
+
+      const handlePointerEnd = (e) => {
+        activePointers.delete(e.pointerId);
+        if (activePointers.size < 2) { pinchStartDist = null; pinchMidpoint = null; }
+
+        if (isResizingPortraitPane) {
+          isResizingPortraitPane = false;
+          portraitResizer.classList.remove('resizing');
+          editorDrawer.classList.remove('resizing-active');
+          scheduleAutoSave();
+        }
+
+        if (isResizingDesktopPane) {
+          isResizingDesktopPane = false;
+          desktopResizer.classList.remove('resizing');
+          renderEdges();
+        }
+
+        if (isPanning) {
+          isPanning = false;
+          canvasViewport.classList.remove('panning');
+          scheduleAutoSave();
+        }
+
+        if (connectingFromNodeId) {
+          const targetCard = document.elementFromPoint(e.clientX, e.clientY)?.closest('.story-node');
+          document.querySelectorAll('.story-node').forEach(el => el.classList.remove('connect-target-hover'));
+          if (targetCard && targetCard.dataset.nodeId !== connectingFromNodeId) {
+            createEdge(connectingFromNodeId, targetCard.dataset.nodeId, 'leads');
+          }
+          connectingFromNodeId = null;
+          tempConnectionLine.classList.add('hidden');
+        }
+      };
+
+      window.addEventListener('pointerup', handlePointerEnd);
+      window.addEventListener('pointercancel', handlePointerEnd);
+
+      canvasViewport.addEventListener('dblclick', (e) => {
+        if (e.target === canvasViewport || e.target === canvasWorld || e.target.id === 'edges-svg') {
+          const pt = screenToWorld(e.clientX, e.clientY);
+          createNode(pt.x - 124, pt.y - 50);
+        }
+      });
+
+      canvasViewport.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
+        const newZoom = Math.min(Math.max(state.viewport.zoom * zoomFactor, 0.35), 2.0);
+        const appPt = clientToAppCoords(e.clientX, e.clientY);
+        const vpRect = canvasViewport.getBoundingClientRect();
+        const vpLocalLeft = isSimulatedLandscape ? vpRect.top : vpRect.left;
+        const vpLocalTop = isSimulatedLandscape ? (window.innerWidth - vpRect.right) : vpRect.top;
+        const mouseX = appPt.x - vpLocalLeft;
+        const mouseY = appPt.y - vpLocalTop;
+        state.viewport.x = mouseX - (mouseX - state.viewport.x) * (newZoom / state.viewport.zoom);
+        state.viewport.y = mouseY - (mouseY - state.viewport.y) * (newZoom / state.viewport.zoom);
+        state.viewport.zoom = newZoom;
+        applyViewportTransform();
+        scheduleAutoSave();
+      }, { passive: false });
+
+      document.getElementById('btn-zoom-in').addEventListener('click', () => {
+        state.viewport.zoom = Math.min(state.viewport.zoom + 0.12, 2.0);
+        applyViewportTransform();
+      });
+      document.getElementById('btn-zoom-out').addEventListener('click', () => {
+        state.viewport.zoom = Math.max(state.viewport.zoom - 0.12, 0.35);
+        applyViewportTransform();
+      });
+      document.getElementById('btn-zoom-reset').addEventListener('click', () => {
+        state.viewport = { x: 40, y: 70, zoom: isPortraitNarrowLayout() ? 0.82 : 1 };
+        applyViewportTransform();
+      });
+
+      document.getElementById('btn-add-node').addEventListener('click', () => {
+        const vpRect = canvasViewport.getBoundingClientRect();
+        const center = screenToWorld(vpRect.left + vpRect.width / 2, vpRect.top + vpRect.height / 2);
+        createNode(center.x - 110 + (Math.random() * 40 - 20), center.y - 60 + (Math.random() * 40 - 20));
+      });
+      document.getElementById('btn-empty-create').addEventListener('click', () => createNode(90, 120));
+      document.getElementById('btn-auto-layout').addEventListener('click', autoAlignTimeline);
+
+      ['filter-search', 'filter-pov', 'filter-day'].forEach(id => {
+        document.getElementById(id).addEventListener('input', () => { renderNodes(); renderEdges(); });
+      });
+      document.getElementById('btn-clear-filters').addEventListener('click', () => {
+        document.getElementById('filter-search').value = '';
+        document.getElementById('filter-pov').value = 'ALL';
+        document.getElementById('filter-day').value = 'ALL';
+        renderNodes();
+        renderEdges();
+      });
+
+      document.getElementById('node-title-input').addEventListener('input', (e) => {
+        const node = state.nodes.find(n => n.id === selectedNodeId);
+        if (!node) return;
+        node.title = e.target.value;
+        renderNodes();
+        scheduleAutoSave();
+      });
+
+      document.getElementById('node-type-select').addEventListener('change', (e) => {
+        const node = state.nodes.find(n => n.id === selectedNodeId);
+        if (!node) return;
+        node.type = e.target.value;
+        renderNodes();
+        scheduleAutoSave();
+      });
+
+      document.getElementById('node-pov-input').addEventListener('input', (e) => {
+        const node = state.nodes.find(n => n.id === selectedNodeId);
+        if (!node) return;
+        node.pov = e.target.value;
+        refreshFilterDropdowns();
+        renderNodes();
+        scheduleAutoSave();
+      });
+
+      document.getElementById('node-day-input').addEventListener('input', (e) => {
+        const node = state.nodes.find(n => n.id === selectedNodeId);
+        if (!node) return;
+        node.day = e.target.value === '' ? 1 : Number(e.target.value);
+        refreshFilterDropdowns();
+        renderNodes();
+        scheduleAutoSave();
+      });
+
+      document.getElementById('node-status-select').addEventListener('change', (e) => {
+        const node = state.nodes.find(n => n.id === selectedNodeId);
+        if (!node) return;
+        node.status = e.target.value;
+        renderNodes();
+        scheduleAutoSave();
+      });
+
+      document.getElementById('markdown-textarea').addEventListener('input', (e) => {
+        const node = state.nodes.find(n => n.id === selectedNodeId);
+        if (!node) return;
+        node.content = e.target.value;
+        updateMarkdownStatsAndPreview();
+        renderNodes();
+        scheduleAutoSave();
+      });
+
+      document.getElementById('btn-delete-node').addEventListener('click', () => {
+        const node = state.nodes.find(n => n.id === selectedNodeId);
+        if (!node) return;
+        showConfirm("Delete Beat?", `Delete "${node.title}" and its connections?`, () => deleteNode(node.id));
+      });
+
+      document.querySelectorAll('.md-tool-btn').forEach(btn => {
+        btn.addEventListener('click', () => applyMarkdownFormatting(btn.getAttribute('data-md-action')));
+      });
+
+      document.querySelectorAll('.view-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => setEditorViewMode(btn.getAttribute('data-view-mode')));
+      });
+      setEditorViewMode(isPortraitNarrowLayout() ? 'write' : 'split');
+
+      document.getElementById('btn-insert-wikilink').addEventListener('click', () => {
+        const modal = document.getElementById('wikilink-modal');
+        const searchInput = document.getElementById('wikilink-search');
+        searchInput.value = '';
+        renderWikiLinkPicker('');
+        modal.classList.remove('hidden');
+        searchInput.focus();
+      });
+      document.getElementById('btn-close-wikilink').addEventListener('click', () => document.getElementById('wikilink-modal').classList.add('hidden'));
+      document.getElementById('wikilink-search').addEventListener('input', (e) => renderWikiLinkPicker(e.target.value));
+
+      document.getElementById('btn-close-edge-modal').addEventListener('click', () => document.getElementById('edge-modal').classList.add('hidden'));
+      document.getElementById('btn-save-edge').addEventListener('click', () => {
+        const edge = state.edges.find(e => e.id === editingEdgeId);
+        if (edge) {
+          edge.type = document.getElementById('edge-type-select').value;
+          edge.label = document.getElementById('edge-custom-label').value.trim() || edge.type;
+          renderEdges();
+          updateEditorConnectionsBar();
+          scheduleAutoSave();
+        }
+        document.getElementById('edge-modal').classList.add('hidden');
+      });
+      document.getElementById('btn-swap-edge').addEventListener('click', () => {
+        const edge = state.edges.find(e => e.id === editingEdgeId);
+        if (edge) {
+          [edge.from, edge.to] = [edge.to, edge.from];
+          openEdgeModal(edge.id);
+          renderEdges();
+          updateEditorConnectionsBar();
+          scheduleAutoSave();
+        }
+      });
+      document.getElementById('btn-delete-edge').addEventListener('click', () => {
+        state.edges = state.edges.filter(e => e.id !== editingEdgeId);
+        document.getElementById('edge-modal').classList.add('hidden');
+        renderEdges();
+        updateEditorConnectionsBar();
+        scheduleAutoSave();
+      });
+
+      document.getElementById('btn-continuity-audit').addEventListener('click', openContinuityAuditModal);
+      document.getElementById('btn-close-audit').addEventListener('click', () => document.getElementById('audit-modal').classList.add('hidden'));
+      document.getElementById('btn-done-audit').addEventListener('click', () => document.getElementById('audit-modal').classList.add('hidden'));
+
+      document.getElementById('btn-compile-md').addEventListener('click', () => {
+        generateCompiledMarkdown();
+        document.getElementById('compile-modal').classList.remove('hidden');
+      });
+      document.getElementById('btn-close-compile').addEventListener('click', () => document.getElementById('compile-modal').classList.add('hidden'));
+      document.getElementById('compile-include-meta').addEventListener('change', generateCompiledMarkdown);
+      document.getElementById('compile-scenes-only').addEventListener('change', generateCompiledMarkdown);
+
+      document.getElementById('btn-copy-compiled').addEventListener('click', () => {
+        const out = document.getElementById('compiled-markdown-output');
+        out.select();
+        document.execCommand('copy');
+        showToast("Compiled Markdown copied to clipboard");
+      });
+
+      document.getElementById('btn-download-compiled').addEventListener('click', () => {
+        const filename = resolveFilename('md');
+        downloadTextFile(filename, document.getElementById('compiled-markdown-output').value, 'text/markdown');
+        showToast(`Downloaded ${filename}`);
+      });
+
+      document.getElementById('btn-file-sync').addEventListener('click', async () => {
+        if (!window.showSaveFilePicker) {
+          showToast("Direct disk sync requires desktop Chrome/Edge — use Encrypted (.swenc) or JSON export");
+          return;
+        }
+        try {
+          fileHandle = await window.showSaveFilePicker({
+            suggestedName: resolveFilename('json'),
+            types: [{ description: 'StoryWeaver JSON', accept: { 'application/json': ['.json'] } }]
+          });
+          document.getElementById('file-sync-label').textContent = 'Synced ✓';
+          await saveProjectNow(false);
+          showToast("Linked to local disk file — edits auto-save directly to disk");
+        } catch (err) {
+          // User cancelled picker
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+          e.preventDefault();
+          saveProjectNow(false);
+          showToast("Saved to IndexedDB");
+        }
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'e') {
+          e.preventDefault();
+          setEditorViewMode(editorViewMode === 'preview' ? 'split' : 'preview');
+        }
+        if (e.key === 'Escape') {
+          document.querySelectorAll('#edge-modal, #audit-modal, #compile-modal, #wikilink-modal, #confirm-modal, #fullscreen-guide-modal, #color-studio-modal, #project-hub-modal, #passphrase-modal')
+            .forEach(m => m.classList.add('hidden'));
+        }
+      });
+    }
+
+    function renderWikiLinkPicker(query) {
+      const list = document.getElementById('wikilink-list');
+      const q = query.trim().toLowerCase();
+      const matches = state.nodes.filter(n => !q || n.title.toLowerCase().includes(q));
+
+      if (matches.length === 0) {
+        list.innerHTML = `<div class="p-3 text-center opacity-60">No matching nodes</div>`;
+        return;
+      }
+
+      list.innerHTML = matches.map(n => `
+        <button type="button" data-pick-title="${escapeHtml(n.title)}"
+          class="w-full text-left px-3 py-2 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-between">
+          <span class="font-medium truncate">${escapeHtml(n.title)}</span>
+          <span class="text-[10px] opacity-60 shrink-0 ml-2">${escapeHtml(n.type)} • Day ${n.day}</span>
+        </button>
+      `).join('');
+
+      list.querySelectorAll('[data-pick-title]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const title = btn.getAttribute('data-pick-title');
+          const ta = document.getElementById('markdown-textarea');
+          const pos = ta.selectionStart;
+          ta.setRangeText(`[[${title}]]`, pos, ta.selectionEnd, 'end');
+          document.getElementById('wikilink-modal').classList.add('hidden');
+          ta.focus();
+          ta.dispatchEvent(new Event('input'));
+        });
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
